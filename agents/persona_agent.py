@@ -28,15 +28,90 @@ direction. `engine/split.py` still checks the result — nothing gets to skip th
 
 from __future__ import annotations
 
+import logging
+import time
+
 from langchain_core.prompts import ChatPromptTemplate
 
-from engine.models import build_persona_llm
+from engine.models import CLOUD_TIMEOUT_S, build_persona_llm
 from engine.llm_text import extract_text_content
 from tools.file_manager import (FILE_INSTRUCTION, FILE_TOOLS, file_followup_prompt,
                                 run_file_calls)
 from tools.knowledge_vault import (VAULT_INSTRUCTION, VAULT_TOOLS, followup_prompt,
                                    run_vault_calls)
 from tools.memory_manager import format_memory_for_llm
+
+LOG = logging.getLogger("oddball.persona")
+
+# --- the latch, and why a fallback alone is not the fix ---------------------------------------
+#
+# `_first_pass` below keeps the turn alive when the configured provider hangs. It does not make
+# the turn FAST: the fallback only starts after the primary has spent `CLOUD_TIMEOUT_S` failing,
+# so every question still costs twenty wasted seconds first.
+#
+# The measured failure was not one bad call. It was **eight consecutive** dead calls
+# (2026-09-15), and paying 20s to rediscover the same thing eight times is exactly the waste
+# `engine/quota.py` was written to stop — *"Remember. Without this, EVERY subsequent turn still
+# pays a round trip to be told the same thing."* Same argument, different provider, so: same
+# remedy.
+#
+# Two failures, not one, because a single timeout is genuinely a blip and the character should
+# not desert its own provider over one bad minute.
+FAILURES_BEFORE_LATCH = 2
+
+# How long the latch holds before the primary is given another chance. A free tier that recovers
+# in an hour should not be shunned until the next restart, and the cost of being wrong is one
+# slow turn — the same 20s this is saving, paid once per window instead of once per question.
+LATCH_FOR_S = 30 * 60
+
+_consecutive_failures = 0
+_latched_until = 0.0
+
+
+def _latched() -> bool:
+    """True while the configured provider is being skipped. Never raises."""
+    return time.monotonic() < _latched_until
+
+
+def _note_failure(exc: BaseException) -> None:
+    """Count a provider failure and latch once it has happened twice in a row."""
+    global _consecutive_failures, _latched_until
+
+    _consecutive_failures += 1
+    if _consecutive_failures >= FAILURES_BEFORE_LATCH and not _latched():
+        _latched_until = time.monotonic() + LATCH_FOR_S
+        LOG.warning("persona: %d provider failures in a row (%s) — going straight to the Gemini "
+                    "fallback for the next %d minutes rather than spending %gs per turn "
+                    "rediscovering it. Set ODDBALL_PERSONA_MODEL to a Gemini name to make this "
+                    "permanent.", _consecutive_failures, type(exc).__name__, LATCH_FOR_S // 60,
+                    CLOUD_TIMEOUT_S)
+
+
+def _note_success() -> None:
+    """Clear the count. A provider that answers is not a provider that is down."""
+    global _consecutive_failures, _latched_until
+
+    if _consecutive_failures or _latched_until:
+        _consecutive_failures, _latched_until = 0, 0.0
+
+
+def reset_latch() -> None:
+    """Forget everything the latch has learned. For harnesses, and for nothing else."""
+    _note_success()
+
+# What he says when the tool has ALREADY run and no model is left to phrase it.
+#
+# These are not error messages and must not read like ones. The note is on disk; the file is
+# filed. Saying "something went wrong" at that moment is a lie in the expensive direction —
+# LB dictates the note again, and now there are two. `VAULT_INSTRUCTION` forbids claiming to
+# have written something down when you have not; this is the same rule from the other side.
+#
+# Short, in character, and no path read aloud, because the persona prompt forbids that and a
+# fallback line is not exempt from the thing every other line obeys.
+TOOL_RAN_ANYWAY = {
+    "vault": "I've written that down.",
+    "file": "I've filed that.",
+}
 
 # Verbatim from brains/local.py. Do not "improve" the wording — it is the character.
 #
@@ -86,6 +161,77 @@ and mention that you were unsure.
 )
 
 
+def _first_pass(prompt: str, tools: list):
+    """The opening call, retried once on Gemini if the configured provider does not answer.
+
+    Returns `(response, llm)` — the llm that actually answered, so any follow-up phrasing goes
+    to the provider that is working rather than back to the one that just timed out.
+
+    Skips the configured provider entirely while `_latched()`, so a dead free tier costs two
+    slow turns per half hour rather than a slow turn per question. See the latch above.
+
+    ## Why the retry is safe HERE and nowhere else in this file
+
+    **Nothing has happened yet.** The tools are bound but not run; `run_vault_calls` is called
+    on the result. So a failed first pass can be redone whole, with no risk of writing the note
+    twice. That is not true of the two follow-up calls below, and the difference is the entire
+    reason this agent is split into three functions instead of wrapped in one try block.
+
+    A bare `except Exception` is wide, and it is bounded by what is inside it: one provider
+    call and nothing else. No repo code runs in that block, so there is no bug of ours for it
+    to swallow. What it catches in practice is `openai.APITimeoutError` (OpenRouter and the
+    local server), `ChatGoogleGenerativeAIError`, and the httpx timeouts underneath both —
+    three import paths this file would otherwise have to name and keep in step.
+
+    **The fallback's own failure is NOT caught.** It propagates, so `Engine.ask` sees it and
+    `engine/quota.py` can still latch a 429 off it. A fallback that swallowed quota errors
+    would cost a wasted round trip on every later turn of the day.
+    """
+    if not _latched():
+        llm = build_persona_llm(temperature=0.8)
+        try:
+            response = llm.bind_tools(tools).invoke(prompt)
+        except Exception as exc:                                          # noqa: BLE001
+            LOG.warning("persona provider failed before any tool ran (%s: %s) — retrying on "
+                        "the Gemini fallback", type(exc).__name__, exc)
+            _note_failure(exc)
+        else:
+            _note_success()
+            return response, llm
+
+    llm = build_persona_llm(temperature=0.8, force_fallback=True)
+    return llm.bind_tools(tools).invoke(prompt), llm
+
+
+def _phrase(llm, prompt: str, kind: str) -> str:
+    """Put a sentence round a tool result that has ALREADY happened. Never raises.
+
+    The tool ran before this was called. `run_vault_calls` wrote the file; `run_file_calls`
+    moved it out of the inbox. All that is left is wording, so this is the one place in the
+    agent where a dead model must not fail the turn — it can only cost the phrasing, and the
+    canned line in `TOOL_RAN_ANYWAY` is what LB would have heard anyway most of the time.
+
+    Tries the provider that answered the first pass, then Gemini, then says it plainly.
+
+    **This is the one branch that can swallow a 429**, so the quota latch may miss one signal
+    and the next turn pays one wasted call to rediscover it. That is the same trade
+    `Engine._route_within_deadline` already makes when it abandons a late router thread, and
+    it is the right one for the same reason: the alternative is telling LB his note failed
+    when it is sitting on disk.
+    """
+    for attempt, model in ((llm, "the provider that answered"), (None, "the Gemini fallback")):
+        target = attempt or build_persona_llm(temperature=0.8, force_fallback=True)
+        try:
+            return extract_text_content(target.invoke(prompt).content)
+        except Exception as exc:                                          # noqa: BLE001
+            LOG.warning("persona could not phrase the %s result via %s (%s: %s)",
+                        kind, model, type(exc).__name__, exc)
+
+    LOG.warning("persona: the %s tool RAN and no model could phrase it — saying so plainly. "
+                "Nothing was lost; only the wording was.", kind)
+    return TOOL_RAN_ANYWAY[kind]
+
+
 def run_persona_agent(query: str) -> str:
     """Answer as Mr Odd Ball. Returns his reply, already short enough to say.
 
@@ -101,8 +247,9 @@ def run_persona_agent(query: str) -> str:
     # answers as Mr Odd Ball is a budget decision and belongs where the other model constants
     # live. It may be Gemini or OpenRouter; both return something with `bind_tools`, and this
     # file does not care which — which is the point of the factory.
-    llm = build_persona_llm(temperature=0.8)
-
+    #
+    # **The provider is chosen per call and may change mid-turn.** `_first_pass` retries on
+    # Gemini when the configured model does not answer, and hands back whichever one did.
     history = format_memory_for_llm()
     prompt_template = ChatPromptTemplate.from_template(PERSONA_PROMPT_TEMPLATE)
     prompt = prompt_template.format(chat_history=history, question=query)
@@ -119,16 +266,15 @@ def run_persona_agent(query: str) -> str:
     # upload announced in the middle of a board question is still filed rather than lost.
     #
     # Same bounded two-step as the firmware agent: tools on the first pass, off on the second.
-    response = llm.bind_tools(VAULT_TOOLS + FILE_TOOLS).invoke(prompt)
+    response, llm = _first_pass(prompt, VAULT_TOOLS + FILE_TOOLS)
     calls = getattr(response, "tool_calls", None)
 
     vault_results = run_vault_calls(calls)
     if vault_results:
-        return extract_text_content(llm.invoke(followup_prompt(prompt, vault_results)).content)
+        return _phrase(llm, followup_prompt(prompt, vault_results), "vault")
 
     file_results = run_file_calls(calls)
     if file_results:
-        return extract_text_content(
-            llm.invoke(file_followup_prompt(prompt, file_results)).content)
+        return _phrase(llm, file_followup_prompt(prompt, file_results), "file")
 
     return extract_text_content(response.content)

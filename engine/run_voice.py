@@ -530,7 +530,26 @@ async def main(argv: list[str] | None = None) -> int:
         quiz_idle_turns=int(quiz_cfg.get("idle_turns", 0)),
         quiz_nudge_after=int(quiz_cfg.get("nudge_after_ignored", 0)),
     )
-    LOG.info("engine up: router=%s agents=%s", models.ROUTER_MODEL, models.AGENT_MODEL)
+    # **Report what is actually going to answer, not what the constants default to.**
+    #
+    # This line printed `router=gemini-3.5-flash-lite` for five days after the router moved onto
+    # local Qwen, because `models.ROUTER_MODEL` is the Gemini constant and stays set whether or
+    # not anything reads it. The very next line of the log said `local router qwen2.5:1.5b warm
+    # in 4.22s`, so the banner contradicted its own successor.
+    #
+    # That matters here more than it would elsewhere. This log is the first thing consulted when
+    # something breaks — nine fixes on 2026-08-29 came straight out of it — and a startup banner
+    # naming the wrong model sends the reader to check a quota that is not being spent.
+    from router import router_provider                                 # noqa: PLC0415
+
+    if router_provider() == "local":
+        from orchestrator.local_router import local_router_model       # noqa: PLC0415
+
+        router_name = f"{local_router_model()} (local)"
+    else:
+        router_name = models.ROUTER_MODEL
+    LOG.info("engine up: router=%s agents=%s persona=%s",
+             router_name, models.AGENT_MODEL, models.PERSONA_MODEL)
 
     # --- warm the embedding model, off the answer path -------------------------------------
     #

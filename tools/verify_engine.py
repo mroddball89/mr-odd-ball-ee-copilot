@@ -42,6 +42,21 @@ import os                                                            # noqa: E40
 
 os.environ.setdefault("GOOGLE_API_KEY", "harness-not-a-real-key")
 
+# **Pinned, not left to whatever is in LB's `.env`.** `engine/models.py` calls `load_dotenv()`
+# at import, so every variable on this machine reaches every harness that imports the engine —
+# and on 2026-09-15 that turned this file red without a line of it changing.
+#
+# `ODDBALL_LOCAL_ROUTER=qwen2.5:1.5b` went into `.env` when the router moved off Gemini. The
+# quota-latch section below asserts that a latched ROUTER sends no request on the next turn,
+# and `engine/core.py` now correctly skips that latch when routing is local — because a local
+# router has no quota to be out of. Both behaviours are right; the harness was silently testing
+# a configuration it had not asked for.
+#
+# So the section states its own world. This is the SAME failure as tasks/lessons.md L22 and the
+# Windows-port note: a harness that reads ambient state is a harness that tests a different
+# thing on every machine. `tools/verify_local_router.py` covers the local branch.
+os.environ["ODDBALL_LOCAL_ROUTER"] = ""
+
 import engine.core as core                                           # noqa: E402
 from engine.core import Engine, _is_quiz_exit                        # noqa: E402
 from engine.response import Card, CardKind, Pending, Response        # noqa: E402

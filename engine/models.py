@@ -341,18 +341,45 @@ def persona_provider() -> str:
     return "google"
 
 
-def build_persona_llm(temperature: float = 0.8):
+def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False):
     """The chat model for the PERSONA and GENERAL routes.
+
+    Args:
+        temperature: sampling temperature. 0.8 for the character, lower for a re-phrase.
+        force_fallback: skip the configured provider and build `PERSONA_FALLBACK_MODEL`
+            directly. **This is the parameter that made the fallback real.** Everything the
+            docstring below promised was true only at CONSTRUCTION time — a key that was
+            absent. A provider that constructs perfectly and then never answers had no
+            fallback at all, which is the failure measured on 2026-09-15 (see the section
+            after next). `agents/persona_agent.py` passes True after catching one.
+
+            When `ODDBALL_PERSONA_MODEL` already names a Gemini model this returns the same
+            model again, and that is deliberate rather than a gap: at that point the call has
+            degraded to "retry once", which is exactly right for the 503 UNAVAILABLE and 499
+            CANCELLED that `gemini-3.5-flash` also produced in that log.
 
     Returns a LangChain chat model with `bind_tools` support either way, so
     `agents/persona_agent.py` does not care which provider answered.
+
+    ## Measured, 2026-09-15, off `data/oddball.log`
+
+    `nvidia/nemotron-3.5-lightning:free` on OpenRouter, paired attempt by attempt:
+
+        16 attempts   7 answered   9 timed out      56% failure
+        the last EIGHT consecutive attempts all failed
+
+    Not one of the nine returned an HTTP 200 first — nothing came back at all inside
+    `CLOUD_TIMEOUT_S`, so each cost 24 seconds of frozen face before "something went wrong".
+    And six of the nine were `general`, not `persona`: this route is also the only one with
+    `save_to_vault`, `read_from_vault` and the file tools bound, so a dead persona model takes
+    out note-taking and document filing, not chit-chat.
 
     **Falls back to Gemini rather than failing.** An OpenRouter key that is absent, expired or
     rate-limited must not take the character offline — PERSONA is also GENERAL, which is where
     every unrecognised question and every upload lands. A missing key is reported once, loudly,
     in the log, and then he carries on as he did before this existed.
     """
-    provider = persona_provider()
+    provider = "google" if force_fallback else persona_provider()
 
     if provider == "local":
         from langchain_openai import ChatOpenAI                       # noqa: PLC0415
@@ -390,13 +417,20 @@ def build_persona_llm(temperature: float = 0.8):
 
     from langchain_google_genai import ChatGoogleGenerativeAI          # noqa: PLC0415
 
-    if OPENROUTER_API_KEY and "/" not in PERSONA_MODEL:
+    model = PERSONA_MODEL if "/" not in PERSONA_MODEL else PERSONA_FALLBACK_MODEL
+
+    if force_fallback:
+        # Its own line, because the two below would both be wrong here and one of them
+        # actively misleading — "set OPENROUTER_API_KEY" printed at the moment OpenRouter has
+        # just failed would send LB to configure a key he already has.
+        LOG.warning("persona: falling back to Gemini %s — the configured provider did not "
+                    "answer. Routing is unaffected; this is the character and the vault.", model)
+    elif OPENROUTER_API_KEY and "/" not in PERSONA_MODEL:
         LOG.info("persona: Gemini %s (an OpenRouter key is set, but ODDBALL_PERSONA_MODEL "
                  "names a Gemini model)", PERSONA_MODEL)
     elif not OPENROUTER_API_KEY:
         LOG.info("persona: Gemini %s — set OPENROUTER_API_KEY to give the character its own "
                  "quota instead of sharing the router's", PERSONA_FALLBACK_MODEL)
-    model = PERSONA_MODEL if "/" not in PERSONA_MODEL else PERSONA_FALLBACK_MODEL
     return ChatGoogleGenerativeAI(model=model, temperature=temperature,
                                   max_retries=LLM_MAX_RETRIES, timeout=CLOUD_TIMEOUT_S)
 
