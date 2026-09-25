@@ -3094,8 +3094,13 @@ contradicts its docstring so `don't` and `dont` differ.
       its own term and contains no "source passage".
 - [ ] **`vector_db` rebuild** — delete the collection first, or use deterministic ids. 230 rows
       for 64 chunks today.
-- [ ] **Decide `autotune`**: wire `observe()` into `turn_finished`, or say in the docstring
+- [x] **Decide `autotune`**: wire `observe()` into `turn_finished`, or say in the docstring
       that it is an offline replay tool. It currently reads as a live feature and is not one.
+      **Decided 2026-09-25: the docstring.** It stopped being a judgement call on 2026-09-23 —
+      every function in the file takes a wake score, and there are no wakes. It cannot observe
+      anything, so wiring it in would give it nothing to see. Marked LEGACY at the top, with
+      its two real callers named (`--replay`, and `verify_autotune`, 27/27) and the reason it
+      is kept: `--wake-word` is the way back, and this is what reads the resulting log.
 - [ ] **Corpus gaps, as one deliberate pass.** Uppercase in `verify_convert`; a piped command
       in `verify_os_guard`; a body on `verify_upload`'s 413 probe; `.speak()` in
       `verify_speech`; `len(cards) > 0` in `verify_split`; the `capturing` transition in

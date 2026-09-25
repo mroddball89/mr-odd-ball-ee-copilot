@@ -3,9 +3,38 @@
 Module:  autotune.py
 Purpose: Move the wake threshold toward the room, using what each wake turned out to be.
 Author:  LB
-Date:    2026-08-14
+Date:    2026-08-14 (legacy since 2026-09-23 — see below)
 
     python -m audio.autotune --replay media/data/2026-08-14-oddball-session.log
+
+# ==========================================================================================
+# LEGACY. **NOTHING CALLS THIS, AND NOTHING CAN.** Kept for `--wake-word` and for the record.
+# ==========================================================================================
+
+`observe()` was never wired into the running assistant — that was an open question on the board
+(`tasks/todo.md`: *"Decide autotune: wire observe() into turn_finished, or say in the docstring
+that nothing calls it"*). **This is that docstring, and the answer is the second one.**
+
+The question stopped being a judgement call on 2026-09-23, when the wake word was switched off
+(D57). Everything in this file is a function of wake EVENTS — `classify_wake` takes a detection
+score and the voiced duration that followed it, and the whole design below is "tune the threshold
+by what each wake turned out to be." A turn now begins with a mouse click. There are no
+detections, there is no score, and `[wake] threshold` is read by nothing on the shipping path.
+So this cannot observe anything, and wiring it in would not give it anything to see.
+
+**It is not dead code, and that distinction is the reason it is still here.** Two callers remain
+and both are real:
+
+    python -m audio.autotune --replay <log>     replay a session and recommend a threshold
+    tools/verify_autotune.py                    27 checks, still green
+
+If `main.py --voice --wake-word` ever comes back — the flag exists so a retrained model can be
+A/B'd against the same fixtures — this is the thing that reads the resulting log. The argument
+below is also the most useful part of it: it is the record of why the obvious ambient-RMS design
+was measured and REFUSED, and that reasoning outlives the feature.
+
+**The rest of this docstring is written in the present tense of 2026-08-14.** Read it that way.
+Where it says "the threshold", it means a number nothing consults today.
 
 ## Where this came from, and how the idea changed on contact with a measurement
 
