@@ -1760,3 +1760,72 @@ injected into every agent prompt, so a model reaching for something to say has a
 plausible past answers to hand. L54 is the same shape one level down: a process that is running is
 not a process that was started correctly, and the observable it should be producing is the thing
 to check.
+
+## L56 — A page that renders is not a page that ran
+
+2026-09-23. The talk button's busy-state list was declared as a module-level `const` in
+`hud/face-preview.html`, two hundred lines below the first `setState` call that reads it. A
+function declaration hoists; a `const` does not. The page threw
+`ReferenceError: Cannot access 'TALK_BUSY' before initialization` at load and **took the rest of
+the script with it** — no WebSocket, no animation loop, no chat wiring.
+
+And his face was still there. The silhouette, the panel, the chat column, the button itself, all
+drawn by the markup and the CSS, which do not need the script to have survived. It looked like a
+working rig that was ignoring me.
+
+**I diagnosed it by guessing, and the guess happened to be right.** That is the part to fix. The
+right first move with a browser is to ask the browser: a `QWebEnginePage` subclass overriding
+`javaScriptConsoleMessage` is eight lines, and it printed the exact error with the exact line
+number in one run. I nearly spent that run reading my own diff instead.
+
+Three rules out of it:
+
+**Where the artefact is a page, run the page.** Both existing harnesses were blind here by
+construction — `verify-chat-send.mjs` executes the wiring in a Node `vm` where the `const` is
+already initialised, and `verify_chat.py` reads the file as text. A stub cannot reproduce a
+load-order failure, because the stub IS the load order. This is L22's shape again (a harness that
+tests its own environment tests nothing) arriving through the front door.
+
+**A JavaScript error must be a failing check, not a line in a console nobody opens.**
+`hud/float.py` is a frameless window with the dev tools off; there is no console. So
+`tools/verify_talk_button.py` collects every error the page reports and fails on any of them —
+a check that will catch the next one of these whatever it turns out to be, which is worth more
+than the button it was written for.
+
+**Rendering is not evidence.** "It looks fine" was true and meant nothing, because HTML and CSS
+render without JavaScript. The observable to check was never the picture; it was whether the
+socket connected. Same shape as L54: a process that is running is not a process that started
+correctly, and the thing to test is the observable it should be producing.
+
+
+## L57 — "Refuted" and "never ran" are not the same bucket
+
+2026-09-24. An adversarial review workflow over the talk-button change returned
+`{confirmed: [], refuted: [11 findings]}`. Read quickly, that is an all-clear: three reviewers
+looked, eleven candidates were raised, every one was knocked down.
+
+It was the opposite. **Every verifier agent had died on a session limit.** Each returned null, my
+post-processing asked `verdict && verdict.real`, null is falsy, and all eleven fell into
+`refuted`. Nothing had been disproved. Nothing had been *checked*.
+
+Verified by hand afterwards: **six were real defects**, one of them severe enough to leave quiz
+mode with no exit that does not depend on Whisper hearing a phrase correctly.
+
+**The tell was in the output and I nearly walked past it.** Every refuted entry had `why: null`.
+A verifier that actually refutes something has a reason; eleven for eleven with no reason at all
+is not eleven weak findings, it is zero verifications. The `<failures>` block in the notification
+said so outright, and it is easy to skim past because the `<result>` above it looks complete.
+
+Three rules:
+
+**Encode "unknown" as its own state.** `filter(v => v && v.real)` silently merges "disproved" with
+"the agent never answered". They need different buckets and different words, because one means
+ship it and the other means look again.
+
+**A summary derived from failed work is worse than no summary.** It is not neutral — it actively
+argues for shipping. The failure mode of an unreliable checker is not that it misses things, it is
+that it reports a clean bill of health on work nobody did. Same shape as L54: a process that ran
+is not a process that did its job, and the observable to check is what it produced.
+
+**Read the failure block before the result block.** 12 of 14 agents errored here. That number was
+available before I read a single finding, and it invalidates the summary on its own.

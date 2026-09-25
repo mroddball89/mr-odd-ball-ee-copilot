@@ -6,7 +6,7 @@ REM  Author: LB    Date: 2026-08-26
 REM
 REM  Starts two processes, in the same order and for the same reasons the Pi did:
 REM
-REM    1. main.py --voice     the assistant. Wake word, capture, STT, router, voice, and the
+REM    1. main.py --voice     the assistant. Mic button, capture, STT, router, voice, and the
 REM                           HUD bridge on port 8765. Needs no screen and must run without
 REM                           one - same as the systemd unit, which deliberately had nothing
 REM                           to do with the display.

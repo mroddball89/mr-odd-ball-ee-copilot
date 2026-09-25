@@ -148,8 +148,18 @@ async def run() -> None:
         check(f'"{kind}"' in rig, f"the rig handles {kind!r} messages")
 
     for element in ("chatLog", "chatRoute", "chatMode", "chatPending", "pendingQ",
-                    "pendingCmd", "btnApprove", "btnDeny", "chatForm", "chatInput"):
+                    "pendingCmd", "btnApprove", "btnDeny", "chatForm", "chatInput", "chatTalk"):
         check(f'id="{element}"' in rig, f"the rig has the {element!r} element the script writes")
+
+    # Quiz mode's escape hatch, and it has to be a BUTTON. `Engine.leave_quiz` has two callers,
+    # and Stage 26 removed the reach of both: `quiz_heard_nothing`'s silent-turn counter needs a
+    # turn to re-arm itself (`conversation_s` is now 0) and `on_detect` needs the wake word (now
+    # off). A chip that only NAMES the exit phrase leaves quiz mode with one exit, and that exit
+    # a phrase `base.en` has to transcribe correctly — which is what `leave_quiz`'s own docstring
+    # calls the trap it exists to prevent.
+    check('<button id="chatMode"' in rig,
+          "the QUIZ MODE chip is a button, so quiz mode can be left without a microphone",
+          "engine/core.leave_quiz: 'the way out that does not depend on being heard correctly'")
 
     # ...and every type the rig can SEND must be one the turn loop knows what to do with.
     check('"type": "text"' in rig or '{ type: "text"' in rig or 'type: "text"' in rig,
@@ -157,9 +167,77 @@ async def run() -> None:
     check('type: "approve"' in rig or '"type": "approve"' in rig,
           "the rig sends gate decisions as 'approve'")
 
+    check('type: "talk"' in rig or '"type": "talk"' in rig,
+          "the rig sends a press of the microphone button as 'talk'",
+          "this replaced the wake word on 2026-09-23 — if the rig stops sending it there is no "
+          "way left to open the microphone at all")
+
     turn_src = (Path(__file__).resolve().parents[1] / "engine" / "turn.py").read_text(encoding="utf-8")
     check('"approve"' in turn_src,
           "the turn loop reads 'approve' off the inbound queue — a button IS a spoken yes")
+
+    # The other end of `talk`, checked by PARSING rather than grepping, because the string
+    # "talk" appears in this repo's prose more often than in its code — and a check that goes
+    # green on a comment is the failure section 3 already records twice.
+    #
+    # Both halves are asserted. `_typed_thread` has to RECOGNISE the message, and `hand_back`
+    # has to DROP it: a press returned to the queue while a turn owns the microphone goes round
+    # the loop until the turn ends and then opens the microphone seconds too late.
+    rv_tree = ast.parse((Path(__file__).resolve().parents[1] / "engine" / "run_voice.py")
+                        .read_text(encoding="utf-8"))
+    typed_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
+                     and n.name == "_typed_thread"), None)
+    if typed_fn is not None:
+        hand_back_fn = next((n for n in ast.walk(typed_fn) if isinstance(n, ast.FunctionDef)
+                             and n.name == "hand_back"), None)
+        talk_in_drain = [n for n in ast.walk(typed_fn)
+                         if isinstance(n, ast.Constant) and n.value == "talk"
+                         and not (hand_back_fn is not None
+                                  and hand_back_fn.lineno <= n.lineno <= hand_back_fn.end_lineno)]
+        check(bool(talk_in_drain),
+              "and the typed channel's drain loop recognises 'talk'",
+              "nothing else reads the inbound queue when no turn is running, so a `talk` the "
+              "drain loop does not know about is a button wired to nothing")
+        check(hand_back_fn is not None and any(
+                  isinstance(n, ast.Constant) and n.value == "talk"
+                  for n in ast.walk(hand_back_fn)),
+              "and hand_back drops a press instead of returning it to the queue",
+              "a returned press opens the microphone after the turn it was too late for")
+
+        # `hand_back` only ever sees a press that arrived in a LATER drain. One sitting behind a
+        # typed question in the SAME batch is reached after `answer_typed` has returned — tens
+        # of seconds — with `in_turn` cleared again, so it would open a real capture for a press
+        # LB has stopped waiting on. The guard is a flag set on the typed branch and tested on
+        # the talk branch.
+        check(any(isinstance(nd, ast.Name) and nd.id == "ran_a_turn"
+                  for nd in ast.walk(typed_fn)),
+              "and a press queued behind a typed question in ONE batch is dropped as stale",
+              "without this, a press made at the same moment as hitting Enter opens the "
+              "microphone when the typed answer finishes, half a minute later")
+
+    # `in_turn`, not `turn_jobs`, is what says a turn is running. `_turn_thread` dequeues BEFORE
+    # it runs, so the queue is empty for the whole of a turn and its maxsize cannot serialise
+    # anything. With `--wake-word` there are two producers, and queueing before claiming let
+    # both succeed — the second turn then ran with `in_turn` clear, blocked forever on a frame
+    # that would never come, and left the rig stuck on `listening` for the session.
+    start_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
+                     and n.name == "start_listening"), None)
+    check(start_fn is not None, "run_voice.py has a start_listening to reason about")
+    if start_fn is not None:
+        sets = [n.lineno for n in ast.walk(start_fn) if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Attribute) and n.func.attr == "set"
+                and isinstance(n.func.value, ast.Name) and n.func.value.id == "in_turn"]
+        puts = [n.lineno for n in ast.walk(start_fn) if isinstance(n, ast.Call)
+                and isinstance(n.func, ast.Attribute) and n.func.attr == "put_nowait"]
+        check(bool(sets) and bool(puts) and min(sets) < min(puts),
+              "start_listening claims in_turn BEFORE it queues the job",
+              f"in_turn.set() at {sets}, put_nowait at {puts} — queueing first leaves a window "
+              f"in which the wake detector is still being fed and can queue a second turn")
+        check(any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                  and n.func.attr == "clear" and isinstance(n.func.value, ast.Name)
+                  and n.func.value.id == "in_turn" for n in ast.walk(start_fn)),
+              "and gives it back if the job could not be queued",
+              "a claim with no turn behind it is a microphone nothing will ever release")
 
     # Scanned with COMMENTS STRIPPED, and that is not fussiness — the first version of this
     # check went red on the comment that promises never to use innerHTML. That is the third

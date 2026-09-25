@@ -192,11 +192,16 @@
     background: rgba(79,195,232,0.16); color: #7FD4EE;
     font-size: 11px; letter-spacing: 0.06em;
   }
+  /* A <button>, not a <span>, since 2026-09-23 — clicking it leaves quiz mode. The styling is
+     the chip it has always been; only the semantics changed, so `border: none` and `font:
+     inherit` undo the user-agent button look rather than adding a new one. */
   #chatMode {
-    padding: 2px 8px; border-radius: 999px;
+    padding: 2px 8px; border-radius: 999px; border: none;
     background: rgba(232,163,61,0.18); color: #EFC07A;
     font-size: 11px; letter-spacing: 0.04em; text-transform: none;
+    font-family: inherit; cursor: pointer;
   }
+  #chatMode:hover { background: rgba(232,163,61,0.30); color: #F6D9A8; }
   #chatMode[hidden] { display: none; }
 
   #chatLog { flex: 1 1 auto; overflow-y: auto; padding: 12px 14px; }
@@ -302,6 +307,45 @@
   /* Never shown. The button above is the visible control; this exists only to be clicked
      programmatically, because a styled <input type=file> cannot be made to match the row. */
   #chatFile { display: none; }
+
+  /* ---------- the talk button ----------
+     The wake word's replacement, added 2026-09-23. It is the ONLY way to open the microphone
+     now, so unlike the paperclip it is not allowed to be quiet: it carries the same blue as
+     Send, because pressing it is a thing you do every turn.
+
+     Three states, and each one has to be readable at a glance from across the room — this
+     button is the answer to "is he recording?", and that question was previously answered by
+     his face alone.
+
+       resting    blue, like Send
+       .live      green and pulsing — he is recording RIGHT NOW
+       disabled   faded, with a `progress` cursor — a press would be dropped
+
+     `prefers-reduced-motion` kills the pulse and leaves the colour. The green on its own is
+     still the whole signal; the animation only makes it findable faster. */
+  #chatTalk {
+    flex: 0 0 auto; cursor: pointer; border-radius: 8px; padding: 8px 10px;
+    font: inherit; line-height: 1.2;
+    background: rgba(79,195,232,0.2); color: #9FDFF3;
+    border: 1px solid rgba(79,195,232,0.34);
+    transition: background .15s linear, border-color .15s linear, color .15s linear;
+  }
+  #chatTalk:hover:not([disabled]) { background: rgba(79,195,232,0.32); }
+  #chatTalk.live {
+    background: rgba(95,217,164,0.26); color: #8FEFC4;
+    border-color: rgba(95,217,164,0.62);
+    animation: talkPulse 1.25s ease-in-out infinite;
+  }
+  /* `cursor: progress` and not `not-allowed`, for the same reason the paperclip uses it: this
+     is "wait", not "never". He is thinking or speaking and will take the next press. */
+  #chatTalk[disabled] { opacity: .5; cursor: progress; animation: none; }
+  @keyframes talkPulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(95,217,164,0.40); }
+    50%      { box-shadow: 0 0 0 5px rgba(95,217,164,0.00); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #chatTalk.live { animation: none; }
+  }
 
   * { box-sizing: border-box; }
 
@@ -731,7 +775,9 @@
 <aside id="chat">
   <div id="chatHead">
     <span>Mr Odd Ball</span>
-    <span id="chatMode" hidden></span>
+    <!-- Clickable. See `_QUIZ_EXITS` in engine/core.py and the mode handler below: this is the
+         exit that does not go through a microphone. -->
+    <button id="chatMode" type="button" hidden></button>
     <span id="chatRoute">—</span>
   </div>
 
@@ -751,6 +797,13 @@
     <input id="chatFile" type="file" tabindex="-1" aria-hidden="true"
            accept=".pdf,.txt,.md,.csv,.kicad_sch,.kicad_pcb,.kicad_pro,.kicad_prl,.net,.zip,.png,.jpg,.jpeg,.webp,.gif">
     <button id="chatClip" type="button" title="Attach a file" aria-label="Attach a file">📎</button>
+    <!-- The talk button. `type="button"` and not the default `submit`, or clicking it would
+         submit #chatForm and send an empty question instead of opening the microphone.
+         `aria-pressed` carries the recording state for a screen reader, since the colour and
+         the pulse cannot. -->
+    <button id="chatTalk" type="button" aria-pressed="false"
+            title="Talk to him — he stops recording when you stop talking"
+            aria-label="Talk to Mr Odd Ball">🎤</button>
     <input id="chatInput" placeholder="Ask him something…" aria-label="Ask Mr Odd Ball">
     <button id="chatSend" type="submit">Send</button>
   </form>
@@ -1216,6 +1269,16 @@
     el.cap.textContent = T.cap;
     el.cap.classList.toggle("on", !!T.cap);
     $("rState").textContent = next;
+    // **The talk button is deliberately NOT driven from here.** It was, and that was wrong:
+    // `setState` is not engine-only. The keydown handler below maps 1-8 and a dozen letters
+    // onto it for the dev panel, and it bails only when focus is in an `input, button` — which
+    // stops being true the moment the button is disabled, because Chromium blurs a disabled
+    // element and focus falls to BODY. Pressing "2" in ?chat=1 then painted the button green
+    // and set aria-pressed="true" over a shut microphone; pressing "4" killed the only control
+    // that can start a turn, with the dev panel hidden so nothing on screen explained it.
+    //
+    // A face is a mood and can be poked at. The button is a CLAIM ABOUT THE MICROPHONE, so it
+    // is driven from `ws.onmessage` and from nowhere else — see `connect()` at the bottom.
     const nowS = performance.now()/1000;
     blinkAt = nowS + rand(...T.blink);
     // start every utterance at the top of a phrase, so he speaks immediately
@@ -1599,13 +1662,22 @@
       if (chip) chip.textContent = m.value || "—";
 
     } else if (m.type === "mode") {
-      // A mode you cannot see is a mode you get stuck in (D5), and the exit phrase is
-      // printed ON the chip so the way out is never something to remember.
+      // A mode you cannot see is a mode you get stuck in (D5), and the way out is printed ON
+      // the chip so it is never something to remember.
+      //
+      // **The chip is the way out now, not just a reminder of it.** Quiz mode had two exits
+      // that did not depend on Whisper: the silent-turn counter in `Engine.quiz_heard_nothing`,
+      // and the wake word, which called `Engine.leave_quiz` directly. Switching the wake word
+      // off took the second; setting `conversation_s = 0` took the first, because the counter
+      // can only advance on a turn that ends having heard nothing and no turn re-arms itself
+      // any more. That left one exit — a phrase `base.en` has to transcribe correctly — which
+      // is exactly the trap `leave_quiz`'s own docstring was written against.
       const chip = $("chatMode");
       if (!chip) return;
       const quiz = m.value === "quiz";
       chip.hidden = !quiz;
-      chip.textContent = quiz ? "QUIZ MODE — say “exit quiz” to stop" : "";
+      chip.textContent = quiz ? "QUIZ MODE — click to leave" : "";
+      chip.title = quiz ? "Leave quiz mode. You can also say or type “exit quiz”." : "";
 
     } else if (m.type === "pending") {
       const box = $("chatPending");
@@ -1636,6 +1708,85 @@
   // enough to enter that state, and only a page reload left it. This is the whole of "typing
   // doesn't always trigger a response".
   let socket = null;
+
+  /** Show on the talk button what the microphone is actually doing.
+   *
+   * `setState` calls this, and `setState` runs during page init — so the busy list is declared
+   * INSIDE the function and not beside it. Written as a module-level `const` it was a
+   * `ReferenceError: Cannot access 'TALK_BUSY' before initialization`: a function declaration
+   * hoists, a `const` does not, and this one sits two hundred lines further down the file than
+   * the first `setState` call. It threw on load, took the rest of this script with it, and the
+   * page still RENDERED — his face was there, drawn by the CSS and the markup, with no
+   * WebSocket, no animation loop and no chat wiring behind it. Caught by
+   * `tools/verify_talk_button.py` section 1, which is the only thing here that runs the page.
+   *
+   * A list of the states that mean "busy", rather than a test for the states that mean
+   * "ready". The rig knows more state names than the engine broadcasts — the dev panel has
+   * `working`, `excited`, `bored` and more — and an unrecognised one must leave the button
+   * USABLE. Failing open costs a dropped press and a log line; failing closed costs LB the
+   * microphone with no way to tell why.
+   *
+   * The `!talk` guard is for an OLD copy of this page or a test stub, NOT for `?chat=1` being
+   * off. The markup is static, so `$("chatTalk")` resolves in every mode; in `?solo=1` the
+   * button simply paints nowhere, because `#chat { display: none }` hides the column it is
+   * in. **That means ?solo=1 has no way to start a turn** now the wake word is off — see the
+   * warning `hud/float.py` prints for it.
+   *
+   * A press that lands while he is thinking or speaking is dropped by
+   * `engine/run_voice.py::hand_back`, deliberately, so a stale press cannot open the microphone
+   * seconds after the question it was meant for. A button that looks armed and silently does
+   * nothing is the exact shape of this file's own reconnect bug; so it says so instead. */
+  function talkButtonState(next) {
+    const BUSY = ["thinking", "local", "claude", "gemini", "speaking"];
+    const talk = $("chatTalk");
+    if (!talk) return;                 // an older copy of the page, or a harness stub
+    const live = next === "listening";
+    talk.classList.toggle("live", live);
+    talk.setAttribute("aria-pressed", String(live));
+    talk.disabled = BUSY.includes(next);
+  }
+
+  /* How long an unacknowledged press may keep claiming the microphone, in ms.
+     Measured 2026-09-23 on the live rig: the engine broadcasts `startle` and `listening`
+     within the same tick as the press reaching `_typed_thread`, and the drain runs every
+     200ms. 4s is twenty times that and still short enough that LB is looking at it. */
+  const TALK_ACK_MS = 4000;
+  let talkAckTimer = null;
+
+  /** Stop waiting for the engine to confirm a press. Called on any state it sends. */
+  function talkAcknowledged() {
+    if (talkAckTimer !== null) { clearTimeout(talkAckTimer); talkAckTimer = null; }
+  }
+
+  /* Put the button back and SAY SO when a press goes unanswered.
+
+     `send()` returning true proves the bytes left the browser and nothing more. There is no
+     negative acknowledgement in this protocol, and there are four live paths where the engine
+     receives `{"type":"talk"}` and correctly does nothing:
+
+       - `full_turn` is false (--no-mic, --no-stt, --no-speech, --simulate, --say), so
+         `_typed_thread` does not exist and NOTHING drains `bridge.inbound` at all;
+       - `hand_back` drops the press because a turn owns the microphone;
+       - `start_listening` refuses it because a turn is already queued;
+       - the engine died between the send and the read.
+
+     In every one of them the optimistic green was never corrected, because a correction can
+     only arrive as a `state` broadcast and no state was going to change. The button pulsed
+     over a shut microphone until the page was reloaded. A control that lies about whether it
+     is recording is worse than one that plainly does not work. */
+  function talkUnanswered() {
+    talkAckTimer = null;
+    const talk = $("chatTalk");
+    if (!talk || !talk.classList.contains("live")) return;
+    talkButtonState("sleeping");
+    chatMessage({ type: "card", value: {
+      kind: "error", title: "He did not pick up",
+      body: "The press reached him but nothing started listening within " +
+            `${(TALK_ACK_MS / 1000).toFixed(0)}s, so the microphone is NOT open.\n\n` +
+            "He may be mid-answer, or started with no ears (--no-mic, --no-stt, --no-speech). " +
+            "Press again, or type your question — typing always works.",
+    } });
+  }
 
   /** Send one message to the engine. Returns whether it actually went. */
   function send(msg) {
@@ -1702,6 +1853,61 @@
             `The buttons are still here — click again once it reads "live".`);
         }
         $("chatPending").hidden = true;
+      });
+    }
+
+    // ---- the QUIZ MODE chip, which is the way out of quiz mode
+    //
+    // It sends the exit as ordinary `{"type":"text"}` rather than inventing a message type, for
+    // the reason the paperclip gives a few blocks down: what makes anything happen here is the
+    // message a typed question already sends, and `engine/core._is_quiz_exit` matches "exit
+    // quiz" exactly. Typed, there is no transcription to get wrong — which is the entire point
+    // of having this control at all.
+    const chip = $("chatMode");
+    if (chip && !chip.dataset.wired) {
+      chip.dataset.wired = "1";
+      chip.addEventListener("click", () => {
+        const line = "exit quiz";
+        if (!send({ type: "text", value: line })) {
+          return void notConnected("a click on the QUIZ MODE chip",
+            `Quiz mode is still open. Click again once the LINK reads "live".`);
+        }
+        // Echoed like any typed line: it IS one, and a quiz that ends with nothing in the
+        // transcript to say why reads as a quiz that crashed.
+        chatMessage({ type: "transcript", role: "you", value: line });
+        setState("thinking");
+      });
+    }
+
+    // ---- the talk button
+    //
+    // The wake word's replacement. It sends `{"type":"talk"}` and nothing else: the engine owns
+    // the microphone, the VAD and Whisper, and `run_voice._typed_thread` turns this one message
+    // into exactly the two lines a wake detection used to run. Nothing is recorded in the
+    // browser — there is no MediaRecorder here, no getUserMedia prompt, and no second audio
+    // format to keep in step with `UtteranceRecorder`'s 1280-sample frame.
+    const talk = $("chatTalk");
+    if (talk && !talk.dataset.wired) {
+      talk.dataset.wired = "1";
+      talk.addEventListener("click", () => {
+        // A disabled button still receives synthetic clicks, and a real one mid-animation can
+        // land a frame before `disabled` is painted. The check is cheap and the alternative is
+        // a press that the engine logs as dropped while the panel showed it as accepted.
+        if (talk.disabled) return;
+        if (!send({ type: "talk" })) {
+          return void notConnected("a press of the talk button",
+            `The microphone did not open. Press it again once the LINK reads "live".`);
+        }
+        // Optimistic, on the same frame as the click. The engine confirms a beat later with
+        // `{"type":"state","value":"listening"}` and that one is the authority — this is only
+        // here because a button that does not react to its own press reads as one that missed
+        // it, which is how LB ends up pressing twice and dropping the second.
+        //
+        // And it is optimism with a DEADLINE. See `talkUnanswered`: optimism with no correction
+        // path is just a lie that has not been caught yet.
+        talkButtonState("listening");
+        talkAcknowledged();
+        talkAckTimer = setTimeout(talkUnanswered, TALK_ACK_MS);
       });
     }
 
@@ -1782,6 +1988,17 @@
     }
   }
 
+  // **Wired once at load, with no socket.** `wireChat` is otherwise only ever called from
+  // `ws.onopen`, so until one connection had succeeded the talk button had no click handler at
+  // all — and it is now the only way to start a turn. Pressing it before the engine was up did
+  // nothing whatsoever: no message, no error card, no visual change, indistinguishable from a
+  // broken button. `send()` returns false on a null socket and `notConnected()` already exists
+  // to say so; this is what lets it run.
+  //
+  // Safe to call with null: `wireChat` assigns `socket = ws`, and `socket` is already null here.
+  // Its `dataset.wired` guards then stop the real `onopen` from attaching anything twice.
+  wireChat(null);
+
   (function connect() {
     let ws;
     try { ws = new WebSocket(LINK_URL); }
@@ -1790,7 +2007,14 @@
     ws.onopen = () => { $("rLink").textContent = "live"; wireChat(ws); };
     ws.onmessage = (ev) => {
       let m; try { m = JSON.parse(ev.data); } catch { return; }
-      if (m && m.type === "state") setState(m.value);
+      if (m && m.type === "state") {
+        setState(m.value);
+        // **The one place the talk button is told anything by the engine.** Kept here rather
+        // than inside `setState` because `setState` is also the dev panel's keyboard toy, and
+        // a claim about the microphone must come from the process that owns the microphone.
+        talkAcknowledged();
+        talkButtonState(m.value);
+      }
       else if (m && m.type === "gesture") playGesture(m.value);
       else if (m && chatHandles(m.type)) chatMessage(m, ws);
       else if (m && m.type === "mouth") {
@@ -1806,7 +2030,17 @@
       }
     };
     // onclose fires after a failed connect too, so this is the single retry path.
-    ws.onclose = () => { $("rLink").textContent = "–"; setTimeout(connect, LINK_RETRY_MS); };
+    ws.onclose = () => {
+      $("rLink").textContent = "–";
+      // **Withdraw the recording claim with the connection.** Whatever the button was showing
+      // belonged to a process that is no longer on the other end: a green button here says he
+      // is recording when there is nobody to record, and a disabled one says "wait" for an
+      // outage that may never end. It heals on reconnect either way, because the bridge
+      // replays `_last_state` to every client that joins.
+      talkAcknowledged();
+      talkButtonState("sleeping");
+      setTimeout(connect, LINK_RETRY_MS);
+    };
     ws.onerror = () => { try { ws.close(); } catch {} };
   })();
 })();

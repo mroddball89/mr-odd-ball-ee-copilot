@@ -62,7 +62,11 @@ from audio.listen import (FRAME_SAMPLES, PREROLL_S, SAMPLE_RATE_HZ,  # noqa: E40
                           Outcome, UtteranceRecorder)
 
 
-WINDOW_S = 0.25            # what config/oddball.toml ships as `wake_tail_s`
+WINDOW_S = 0.25            # what config/oddball.toml shipped as `wake_tail_s` until
+                           # 2026-09-23, when the wake word it corrects for was switched
+                           # off and the key went to 0.0. The MECHANISM is still tested
+                           # at the value it was tuned to, because `--wake-word` puts
+                           # both back together and D56 returns exactly as measured.
 FRAME_S = FRAME_SAMPLES / SAMPLE_RATE_HZ          # 0.08
 
 

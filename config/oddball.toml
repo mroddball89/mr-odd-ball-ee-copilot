@@ -339,7 +339,29 @@ listen_s = 4.0
 #
 # **Set it to 0 to switch conversation mode off entirely** — every turn then ends by going
 # straight back to sleep, which is exactly the behaviour up to 2026-08-14.
-conversation_s = 25.0
+#
+# ==========================================================================================
+# 25.0 -> 0.0 on 2026-09-23. **This is half of "cut the voice command off".**
+# ==========================================================================================
+#
+# The wake word is gone (`engine/run_voice.py --wake-word` is now an opt-in, default off) and a
+# turn starts when LB presses the microphone button in the chat panel. LB's request was *"just
+# make it so i have to hit a button on the chat box to talk to him"*, and with this at 25 he
+# would not have to: every answered turn reopened the microphone for twenty-five seconds with no
+# wake word and no press. A button that is only the FIRST way in is not the request.
+#
+# WHAT THIS COSTS, stated rather than discovered later:
+#
+#   * A follow-up question needs a second press. "What's the time constant" then "and the cutoff
+#     frequency" is two presses where it used to be one press and a pause.
+#   * A quiz answer needs a press. He asks the question, LB presses, LB answers. `[listen]
+#     quiz_wait_s = 30.0` still applies once the microphone is open, so there is still thirty
+#     seconds to think — the wait just starts at the press instead of at his question.
+#
+# Both are reversible by putting this back to 25.0, and nothing else has to change: the window
+# is read by `turn_finished` and works exactly as it always did. The argument above is still the
+# argument for it; it simply loses to a button LB can see.
+conversation_s = 0.0
 
 # What he returns to when nothing is happening: "idle" or "sleeping".
 #
@@ -571,7 +593,25 @@ quiz_max_s = 45.0
 # is no wake phrase to echo, and a fast "yes" must not be suppressed.
 #
 # Set to 0.0 to switch it off entirely.
-wake_tail_s = 0.25
+#
+# ==========================================================================================
+# 0.25 -> 0.0 on 2026-09-23. **There is no wake phrase left for it to swallow.**
+# ==========================================================================================
+#
+# Every word of the argument above is about the tail of a SPOKEN wake phrase. A turn now starts
+# with a mouse click, so the first capture of a turn opens into silence rather than into the
+# last syllable of "...Odd Ball" — and a 0.25s suppression window on that capture would delay
+# the trigger past the start of the first word LB actually says.
+#
+# It cannot eat the word outright: `PREROLL_S = 0.3` still recovers every suppressed frame, and
+# `verify_wake_tail.py` section 2 proves the audio comes back byte-identical. So this is not a
+# bug being fixed, it is a mechanism being switched off because the thing it corrects for no
+# longer happens — and leaving it on would mean carrying a correction with no error left to
+# correct, which is how a knob outlives its reason.
+#
+# `--wake-word` puts the wake detector back; put this back to 0.25 with it, or D56's failure
+# returns exactly as measured.
+wake_tail_s = 0.0
 
 [quiz]
 # How the quiz waits. Added 2026-09-06, and every key here answers the same sentence from LB:
@@ -713,6 +753,26 @@ volume = 0.8
 # reverberation and the audio still sitting in the card's buffer, both of which outlive the
 # last sample written. Measured, not guessed — see docs/SPEECH.md.
 gate_tail_s = 0.35
+
+# **A press can now land inside this tail, where a spoken wake word never could.** Noted
+# 2026-09-23, during the review of the talk button; judged and not changed.
+#
+# `turn_finished` returns him to the resting state the moment `Turn._say` exits, which
+# re-enables the talk button — but `MicGate.speaking` reopens the microphone `gate_tail_s` LATER,
+# and while the gate is shut `_listen_thread` drops each frame before it reaches even the 0.4s
+# pre-roll. So a question begun inside that window loses its first syllables outright.
+#
+# It was unreachable before. The wake path put ~1s of wake phrase over the tail, and conversation
+# mode re-armed a capture from inside the turn. Press-to-talk is the first way in that can be
+# used within 350ms of his last word.
+#
+# **Left at 0.35 because the press itself is slower than the window.** Reaching for the button
+# and clicking it is mouse travel plus a click — comfortably past 350ms from the last sample of
+# his answer. Lowering this instead costs the thing it exists for: he hears his own voice, and
+# `audio/gate.py` is the only reason he does not answer himself.
+#
+# If a first word ever does go missing right after an answer, this is the knob — and the honest
+# fix is to keep the button disabled until the gate actually reopens, not to shorten the tail.
 
 # Output latency the sound card does NOT report, in milliseconds, added to what PortAudio
 # says when deciding how far to delay his mouth behind the audio.

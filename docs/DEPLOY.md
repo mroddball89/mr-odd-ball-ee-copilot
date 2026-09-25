@@ -79,7 +79,7 @@ Gitignored, because they are large, and they do not arrive with a `git clone`:
 
 | File | Size | Where from |
 |---|---|---|
-| `models/hey_mr_odd_ball.onnx` | ~1 MB | the trained wake word. Already present; back it up |
+| `models/hey_mr_odd_ball.onnx` | ~1 MB | the trained wake word. Not loaded since 2026-09-23 — only `--wake-word` and the harnesses read it. Back it up anyway; it is the baseline any retrain is measured against |
 | `voices/en_US-joe-medium.onnx` | ~63 MB | `python -m piper.download_voices en_US-joe-medium --data-dir voices` |
 | `models/whisper/` | ~75 MB | downloaded automatically on first STT use |
 
@@ -93,7 +93,7 @@ Get-ChildItem models, voices -Recurse -File | Select-Object Name, @{n='MB';e={[m
 
 ```powershell
 python main.py --text     # typing. No audio hardware, no HUD. Where agents get debugged.
-python main.py            # voice: wake word, ears, voice, face
+python main.py            # voice: press the mic button in the chat panel to talk
 ```
 
 `--text` is not a lesser mode. It runs with no microphone, no speaker and no quota spent on

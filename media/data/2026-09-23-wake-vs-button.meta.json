@@ -1,0 +1,31 @@
+{
+  "what": "The share of LB's 53 recorded real calls that each way of getting Mr Odd Ball's attention actually acts on — three wake-word configurations this project has shipped, and the chat-panel button that replaced them on 2026-09-23.",
+  "why": "LB asked to 'cut mr odd ball voice command off' and press a button instead. This is the number behind that request: no wake-word setting ever shipped has answered half his calls, and the reason is not the threshold.",
+  "how": "python media/scripts/plot_wake_vs_button.py — arithmetic over media/data/2026-09-09-wake-retrain-compare.csv. NO NEW MEASUREMENT WAS TAKEN. The per-clip peak scores are the 2026-09-09 ones; only the reading is new.",
+  "conditions": {
+    "box": "Windows 11 AMD64, CPU only",
+    "fixtures": "77 clips, of which 53 are real calls and 24 are not — 35 are gitignored and local to LB's machine, so a clone cannot reproduce these numbers",
+    "classes": "imported from media/scripts/plot_wake_retrain.classify, not restated. 'Mister Odd Ball' without the leading 'Hey' counts as a real call (LB's ruling, 2026-09-10); 'hey-mr-on-call' does not.",
+    "models": "0.76 is the 2026-08-11 model; 0.20 and 0.05 are the 2026-09-09 retrain that ships"
+  },
+  "headline": "Every wake-word configuration this project has shipped answers under 53% of LB's real calls — 22/53 at the threshold that ran longest, 25/53 at the one in the config today. A button is 53/53.",
+  "results": {
+    "wake_2026-08-11_at_0.76": {"answered": 22, "of": 53, "share_pct": 41.5, "false_fires": 1},
+    "wake_2026-09-09_at_0.20": {"answered": 25, "of": 53, "share_pct": 47.2, "false_fires": 0},
+    "wake_2026-09-09_at_0.05": {"answered": 28, "of": 53, "share_pct": 52.8, "false_fires": 0},
+    "button": {"answered": 53, "of": 53, "share_pct": 100.0, "false_fires": 0},
+    "unreachable_at_any_safe_threshold": {
+      "count": 24,
+      "of": 53,
+      "why": "they score at or below 0.0342, the loudest not-a-call in the fixture set under the model that ships — so any threshold that reached them would also fire on noise"
+    }
+  },
+  "caveats": [
+    "**The button's 100% is not a measurement.** A button that is pressed fires; there is no distribution to sample. It is drawn at 53/53 because it answers every call it is GIVEN, and the whole of what it gives up is that it can only be given one by someone at the keyboard.",
+    "**The button loses hands-free use outright**, and that is the real cost of this change. A wake word can be called from across the room with solder in both hands. This chart does not measure that, and nothing in it argues the button is better for it.",
+    "**The three wake bars are different configurations, not one model at three thresholds.** Comparing two models at a shared threshold flatters the older one — plot_wake_retrain.py makes that argument — so these are what LB actually lived with, with the model named on every bar.",
+    "**The 53 calls are fixtures, not a field trial.** They are recordings LB made deliberately, including deliberately hard ones (far field, off axis, mid-sentence). A day of ordinary use would give a different number; nobody has measured one.",
+    "scripts/validate_palette.js was not re-run — there is no Node on this workstation as of 2026-09-23 — and no new colour was introduced. Every hex is one media/charts/2026-09-09-wake-retrain.svg already uses."
+  ],
+  "next": "Nothing, on the wake word. `--wake-word` keeps the detector behind a flag so a future retrain can be A/B'd against this same fixture set; the far-field limit and the two-stage whisper confirmation costed on 2026-09-07 are unchanged and still deferred."
+}

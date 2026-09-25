@@ -86,9 +86,23 @@ const WIRING = (socketDecl >= 0 ? SRC.slice(socketDecl, wireChatAt) : "")
 /* ---------------------------------------------------------------- the stub DOM */
 
 function makeEl(id) {
+  // `classList` and `setAttribute` are here for the talk button, which carries its recording
+  // state in a class and in `aria-pressed`. Kept as real behaviour rather than no-ops: section 5
+  // asserts on both, and a stub that swallowed them would pass whatever the page did.
+  const attrs = {}, classes = new Set();
   return {
     id, value: "", hidden: false, disabled: false, textContent: "", dataset: {}, files: null,
-    _l: {},
+    _l: {}, attrs, classes,
+    classList: {
+      add: (c) => classes.add(c),
+      remove: (c) => classes.delete(c),
+      contains: (c) => classes.has(c),
+      toggle: (c, on) => (on === undefined ? (classes.has(c) ? classes.delete(c)
+                                                            : classes.add(c))
+                                           : (on ? classes.add(c) : classes.delete(c))),
+    },
+    setAttribute(name, value) { attrs[name] = String(value); },
+    getAttribute(name) { return name in attrs ? attrs[name] : null; },
     addEventListener(type, fn) { (this._l[type] ??= []).push(fn); },
     fire(type, ev) { for (const fn of this._l[type] ?? []) fn(ev ?? { preventDefault() {} }); },
     click() { this.fire("click"); },
@@ -229,6 +243,80 @@ section("4. Approve/Deny holds the decision on screen until the click is on the 
   check(h.el("chatPending").hidden === false,
         "a click that could not be sent leaves the buttons up to be clicked again");
   check(h.cards.some((c) => c.kind === "error"), "and says the click did not reach him");
+}
+
+/* --------------------------------------------- 5. the talk button, the wake word's heir */
+
+section("5. the talk button opens the microphone, and says so when it cannot");
+{
+  const h = newHarness();
+  const a = h.connect("A");
+  h.el("chatTalk").click();
+
+  check(a.sent.length === 1 && a.sent[0].type === "talk",
+        "a press sends exactly one {type:'talk'} message",
+        `got ${JSON.stringify(a.sent)}`);
+  // No value, no audio, no second format to keep in step with UtteranceRecorder's frame size.
+  // The message IS the event, exactly as a wake detection was.
+  check(a.sent[0] && !("value" in a.sent[0]),
+        "and it carries no payload — the engine owns the microphone, not the browser",
+        `got ${JSON.stringify(a.sent[0])}`);
+  check(h.el("chatTalk").classes.has("live"),
+        "the button goes live on the same frame as the click",
+        "a button that does not react to its own press gets pressed twice");
+  check(h.el("chatTalk").getAttribute("aria-pressed") === "true",
+        "and says so to a screen reader, which cannot see the colour");
+}
+{
+  // The same reconnect regression section 2 caught for typing. The talk button is wired once
+  // and must send into whichever socket is live — a press into a dead socket is a microphone
+  // LB believes is open, which is worse than a question he can see was not answered.
+  const h = newHarness();
+  const a = h.connect("A");
+  a.close();
+  const b = h.connect("B");
+  h.el("chatTalk").click();
+  check(b.sent.length === 1 && b.sent[0].type === "talk",
+        "a press after reconnecting arrives at the NEW socket",
+        `B received ${JSON.stringify(b.sent)}`);
+  check(a.sent.length === 0, "and nothing was posted into the dead one");
+}
+{
+  const h = newHarness();
+  const a = h.connect("A");
+  a.close();
+  h.el("chatTalk").click();
+  check(a.sent.length === 0, "nothing is sent into a closed socket");
+  check(h.cards.some((c) => c.kind === "error" && /not connected/i.test(c.title ?? "")),
+        "an error card says the microphone did not open",
+        `cards: ${JSON.stringify(h.cards)}`);
+  check(!h.el("chatTalk").classes.has("live"),
+        "and the button does NOT go live over a press that never left the browser",
+        "this is the check that matters most here: a live button is a claim that he is recording");
+}
+{
+  // `run_voice.hand_back` drops a `talk` that arrives while a turn owns the microphone. The
+  // panel's job is to not offer the press in the first place.
+  const h = newHarness();
+  const a = h.connect("A");
+  h.ctx.talkButtonState("thinking");
+  check(h.el("chatTalk").disabled === true,
+        "the button is disabled while he is thinking, because a press then is dropped");
+  h.el("chatTalk").click();
+  check(a.sent.length === 0, "and a click on it sends nothing");
+
+  h.ctx.talkButtonState("speaking");
+  check(h.el("chatTalk").disabled === true, "the same while he is speaking");
+
+  h.ctx.talkButtonState("sleeping");
+  check(h.el("chatTalk").disabled === false && !h.el("chatTalk").classes.has("live"),
+        "and it comes back, not live, once he is at rest");
+
+  // The rig knows more state names than the engine broadcasts. An unrecognised one must leave
+  // the button USABLE — failing closed would cost LB the microphone with no way to tell why.
+  h.ctx.talkButtonState("excited");
+  check(h.el("chatTalk").disabled === false,
+        "an unrecognised state leaves the button usable rather than trapping it");
 }
 
 /* ---------------------------------------------------------------------- verdict */

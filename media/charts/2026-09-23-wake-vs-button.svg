@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="612" viewBox="0 0 960 612" font-family="system-ui, -apple-system, Segoe UI, sans-serif">
+<rect width="960" height="612" fill="#fcfcfb"/>
+<text x="24" y="34" font-size="17" font-weight="600" fill="#0b0b0b">No wake-word setting ever answered half of LB&#8217;s calls. A button answers all of them.</text>
+<text x="24" y="56" font-size="12.5" fill="#52514e">Share of 53 recorded real calls that each method acts on &#8212; percent. Fixtures scored 2026-09-09; chart 2026-09-23.</text>
+<text x="24.0" y="86.0" font-size="12.5" fill="#52514e">Every bar but the last is a wake-word configuration this project has actually run. The grey bar is the reason none of them can</text>
+<text x="24.0" y="104.5" font-size="12.5" fill="#52514e">be tuned up: 24 of the 53 calls score at or below 0.0342, which is the loudest thing in the fixture set that is NOT a call &#8212; so</text>
+<text x="24.0" y="123.0" font-size="12.5" fill="#52514e">no threshold reaches them without also firing on noise.</text>
+<line x1="322.0" y1="162.0" x2="322.0" y2="464.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="322.0" y="480.0" font-size="11" fill="#52514e" text-anchor="middle">0%</text>
+<line x1="447.0" y1="162.0" x2="447.0" y2="464.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="447.0" y="480.0" font-size="11" fill="#52514e" text-anchor="middle">25%</text>
+<line x1="572.0" y1="162.0" x2="572.0" y2="464.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="572.0" y="480.0" font-size="11" fill="#52514e" text-anchor="middle">50%</text>
+<line x1="697.0" y1="162.0" x2="697.0" y2="464.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="697.0" y="480.0" font-size="11" fill="#52514e" text-anchor="middle">75%</text>
+<line x1="822.0" y1="162.0" x2="822.0" y2="464.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="822.0" y="480.0" font-size="11" fill="#52514e" text-anchor="middle">100%</text>
+<line x1="24" y1="400.0" x2="936" y2="400.0" stroke="#e3e2df" stroke-width="1"/>
+<text x="308.0" y="191.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Wake word, 2026-08-11 model @ 0.76</text>
+<text x="308.0" y="206.0" font-size="11" fill="#52514e" text-anchor="end">the threshold that ran longest</text>
+<rect x="322.0" y="176.0" width="207.5" height="34" rx="4" fill="#b8563e"/>
+<rect x="322.0" y="176.0" width="4" height="34" fill="#b8563e"/>
+<text x="517.5" y="198.0" font-size="13" font-weight="600" fill="#fcfcfb" text-anchor="end">22/53 &#183; 42%</text>
+<text x="541.5" y="198.0" font-size="11" fill="#b8563e">1 false fire from the fixtures</text>
+<text x="308.0" y="247.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Wake word, 2026-09-09 retrain @ 0.20</text>
+<text x="308.0" y="262.0" font-size="11" fill="#52514e" text-anchor="end">what config/oddball.toml shipped</text>
+<rect x="322.0" y="232.0" width="235.8" height="34" rx="4" fill="#2a78d6"/>
+<rect x="322.0" y="232.0" width="4" height="34" fill="#2a78d6"/>
+<text x="545.8" y="254.0" font-size="13" font-weight="600" fill="#fcfcfb" text-anchor="end">25/53 &#183; 47%</text>
+<text x="308.0" y="303.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Wake word, 2026-09-09 retrain @ 0.05</text>
+<text x="308.0" y="318.0" font-size="11" fill="#52514e" text-anchor="end">the loosest setting still safe</text>
+<rect x="322.0" y="288.0" width="264.2" height="34" rx="4" fill="#2a78d6"/>
+<rect x="322.0" y="288.0" width="4" height="34" fill="#2a78d6"/>
+<text x="574.2" y="310.0" font-size="13" font-weight="600" fill="#fcfcfb" text-anchor="end">28/53 &#183; 53%</text>
+<text x="308.0" y="359.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Button in the chat panel</text>
+<text x="308.0" y="374.0" font-size="11" fill="#52514e" text-anchor="end">pressed on 2026-09-23, replacing all three</text>
+<rect x="322.0" y="344.0" width="500.0" height="34" rx="4" fill="#1f7a4d"/>
+<rect x="322.0" y="344.0" width="4" height="34" fill="#1f7a4d"/>
+<text x="810.0" y="366.0" font-size="13" font-weight="600" fill="#fcfcfb" text-anchor="end">53/53 &#183; 100%</text>
+<text x="308.0" y="437.0" font-size="12.5" fill="#0b0b0b" text-anchor="end">Best any threshold could ever do</text>
+<text x="308.0" y="452.0" font-size="11" fill="#52514e" text-anchor="end">on the model that ships, at 0.0342</text>
+<rect x="322.0" y="422.0" width="273.6" height="34" rx="4" fill="#9a9895"/>
+<rect x="322.0" y="422.0" width="4" height="34" fill="#9a9895"/>
+<text x="583.6" y="444.0" font-size="13" font-weight="600" fill="#fcfcfb" text-anchor="end">29/53 &#183; 55%</text>
+<text x="24.0" y="508.0" font-size="11.5" fill="#52514e">What the button loses, said here rather than in a footnote: hands-free use. A wake word can be called from across the room with solder in both</text>
+<text x="24.0" y="525.5" font-size="11.5" fill="#52514e">hands; a button cannot be pressed from there at all. Its 53/53 is a property of a mouse click and not a measurement &#8212; it answers every call it is</text>
+<text x="24.0" y="543.0" font-size="11.5" fill="#52514e">GIVEN. LB made that trade on 2026-09-23 because the wake word was missing calls made from two feet away.</text>
+<text x="24" y="600" font-size="10.5" fill="#52514e">Source: media/data/2026-09-09-wake-retrain-compare.csv &#183; redrawn by media/scripts/plot_wake_vs_button.py &#183; classes from plot_wake_retrain.classify</text>
+</svg>

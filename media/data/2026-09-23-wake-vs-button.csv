@@ -1,0 +1,6 @@
+how_he_is_called,note,real_calls_answered,real_calls_total,share_pct,false_fires_from_fixtures
+"Wake word, 2026-08-11 model @ 0.76",the threshold that ran longest,22,53,41.5,1
+"Wake word, 2026-09-09 retrain @ 0.20",what config/oddball.toml shipped,25,53,47.2,0
+"Wake word, 2026-09-09 retrain @ 0.05",the loosest setting still safe,28,53,52.8,0
+Button in the chat panel,"pressed on 2026-09-23, replacing all three",53,53,100.0,0
+— unreachable at ANY safe threshold —,score at or under the loudest not-a-call (0.0342),24,53,45.3,

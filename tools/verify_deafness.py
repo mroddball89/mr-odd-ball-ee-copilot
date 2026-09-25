@@ -86,8 +86,14 @@ class Detector:
 
 
 def drive(n_frames: int, *, in_turn_set: bool, capturing_set: bool,
-          maxsize: int = 200) -> tuple[queue.Queue, Detector]:
-    """Run the real `_listen_thread` over `n_frames` canned frames and hand back what it did."""
+          maxsize: int = 200, use_detector: bool = True) -> tuple[queue.Queue, Detector]:
+    """Run the real `_listen_thread` over `n_frames` canned frames and hand back what it did.
+
+    `use_detector=False` is the SHIPPING configuration since 2026-09-23: push-to-talk, no wake
+    word, `_listen_thread(detector=None)`. The stand-in is still constructed and returned in
+    that mode so the caller can assert it was never touched — a detector that saw nothing
+    because it was never handed over is the claim, and it needs an object to be false about.
+    """
     frames_q: queue.Queue = queue.Queue(maxsize=maxsize)
     detector = Detector()
     in_turn, capturing, stop = threading.Event(), threading.Event(), threading.Event()
@@ -99,7 +105,8 @@ def drive(n_frames: int, *, in_turn_set: bool, capturing_set: bool,
     real = rv.mic_frames
     rv.mic_frames = lambda device: (FRAME for _ in range(n_frames))
     try:
-        rv._listen_thread(detector, "fake", lambda det: None, stop,
+        rv._listen_thread(detector if use_detector else None,
+                          "fake", lambda det: None, stop,
                           None, in_turn, frames_q, None, capturing)
     finally:
         rv.mic_frames = real
@@ -184,7 +191,43 @@ check(any("dropped" in line and any(ch.isdigit() for ch in line) for line in dro
       f"said: {drops[0]!r}" if drops else "no line to carry it")
 
 # =========================================================================================
-section("5. Turn._capture raises and lowers the flag, and drains what it did not hear")
+section("5. push-to-talk — detector=None scores nothing and queues nothing")
+# =========================================================================================
+#
+# Added 2026-09-23 with Stage 26. There is no wake word any more unless `--wake-word` asks for
+# one: a turn starts when the microphone button in the chat panel is pressed. So the shipping
+# `_listen_thread` is handed `detector=None`, and the two things that must both be true of it
+# are in tension — which is exactly why they are asserted together:
+#
+#   * **Nothing is scored, and nothing is kept.** With no turn capturing, every frame is read
+#     and dropped. If a frame reached `frames_q` here it would be audio recorded before the
+#     press, waiting to be read at memory speed by the next capture — the 2026-08-29 failure
+#     this whole file is about, arriving by a new route.
+#   * **The frames are still PULLED.** The loop must not stop reading the device. Pausing the
+#     pull backs up PortAudio and comes back as input overflows, which present as a flaky
+#     microphone rather than as the deliberate idle they are. `drive()` hands over a finite
+#     generator, so the proof is that the loop consumed all of it and returned instead of
+#     stopping at the first frame.
+
+frames_q, detector = drive(120, in_turn_set=False, capturing_set=False, use_detector=False)
+check(detector.fed == 0,
+      "120 frames arrive with no detector and NOTHING is scored",
+      f"detector saw {detector.fed} — it was handed None and should not have been touched")
+check(frames_q.qsize() == 0,
+      "and none is queued for a turn nobody has started",
+      f"{frames_q.qsize()} queued — a press would then read audio from before it was pressed")
+
+# The same run with a turn capturing, to prove the handover still works with no detector at all.
+# Section 2 proves it WITH one; if the `detector is None` branch had been placed above the
+# handover instead of below it, that section would stay green and this one would go red.
+frames_q, detector = drive(30, in_turn_set=True, capturing_set=True, use_detector=False)
+check(frames_q.qsize() >= 30,
+      "and a press still gets every frame — the handover does not depend on the detector",
+      f"only {frames_q.qsize()} of 30 arrived")
+check(detector.fed == 0, "with still nothing scored", f"detector saw {detector.fed}")
+
+# =========================================================================================
+section("6. Turn._capture raises and lowers the flag, and drains what it did not hear")
 # =========================================================================================
 #
 # The other half of the contract. If `capturing` is left set, section 1 silently stops holding;
@@ -254,7 +297,7 @@ check(not capturing.is_set(),
 
 
 # =========================================================================================
-section("6. a hung router leg is abandoned, not waited on")
+section("7. a hung router leg is abandoned, not waited on")
 # =========================================================================================
 #
 # 2026-08-29, from `oddball.log` — four route calls that all returned HTTP 200 in the end:

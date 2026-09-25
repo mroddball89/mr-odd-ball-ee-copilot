@@ -5,7 +5,7 @@ Purpose: Start Mr Odd Ball — by voice, or by typing.
 Author:  LB
 Date:    2026-08-17 (became a launcher 2026-08-19)
 
-    python main.py                 # voice: wake word, ears, voice, face
+    python main.py                 # voice: press the mic button in the chat panel to talk
     python main.py --text          # type at him instead. No audio, no HUD.
     python main.py --text --no-hud # same, explicitly
 
@@ -95,7 +95,9 @@ def main(argv: list[str] | None = None) -> int:
         description="Mr Odd Ball — an EE copilot with a face and a voice.")
     mode = ap.add_mutually_exclusive_group()
     mode.add_argument("--voice", action="store_true",
-                      help="wake word, ears, voice and face. The default.")
+                      help="ears, voice and face. The default. A turn starts when you press "
+                           "the microphone button in the chat panel; `--wake-word` puts the "
+                           "old spoken trigger back.")
     mode.add_argument("--text", action="store_true",
                       help="type at him. No audio hardware needed — where agents get debugged.")
     ap.add_argument("--no-cards", action="store_true",

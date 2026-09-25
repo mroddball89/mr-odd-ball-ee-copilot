@@ -28,10 +28,16 @@ recognise, so an unknown name here is inert rather than breaking the animation l
 
     {"type": "text",    "value": "how wide for 3 amps"}   -> a typed question
     {"type": "approve", "value": true}                    -> a click on a pending action
+    {"type": "talk"}                                      -> open the microphone for one turn
 
-Both land on `self.inbound` for the turn loop to drain. A typed question and a spoken one
+All three land on `self.inbound` for the turn loop to drain. A typed question and a spoken one
 reach the same `Engine.ask()`; an Approve click and a spoken "yes" are the same event. Two
 ways in, one decision path — which is the point of splitting the terminal out of main.py.
+
+`talk` is the newest and the one that replaced a model (2026-09-23). It carries no value: the
+message IS the event, exactly as a wake detection was, and `engine/run_voice.py` turns it into
+the same two lines `on_detect` runs. The microphone, the VAD and Whisper all stay on this side
+of the socket — the browser records nothing, which is why there is no audio in this protocol.
 """
 
 from __future__ import annotations

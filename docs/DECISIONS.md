@@ -3440,3 +3440,138 @@ Because it cannot fail dangerously. If the hypothesis is right, 29 wasted captur
 become greetings; if it is wrong, the window is **inert** — it can only fail by being useless,
 never by eating a word, and section 2 is what makes that a demonstrated claim rather than an
 assumption. `wake_tail_s = 0.0` switches it off.
+
+## D57 — The wake word came out and a button went in
+
+**2026-09-23.** LB: *"cut mr odd ball voice command off just make it so i have to hit a button
+on the chat box to talk to him."*
+
+`engine/run_voice.py --wake-word` is now an opt-in and defaults to **off**. Nothing scores the
+room. A turn begins when the microphone button in the chat panel is pressed, which reaches the
+engine as `{"type":"talk"}` on the WebSocket the panel already had, and is turned into exactly
+the two lines a wake detection used to run.
+
+### The measurement that decides it
+
+Not a new one. `media/data/2026-09-09-wake-retrain-compare.csv` already holds the peak score of
+every fixture through both models; this is only the reading nobody had taken.
+
+| how he is called | real calls answered | false fires |
+|---|---|---|
+| wake word, 2026-08-11 model @ 0.76 — the threshold that ran longest | 22 / 53 (42%) | 1 |
+| wake word, 2026-09-09 retrain @ 0.20 — what shipped | 25 / 53 (47%) | 0 |
+| wake word, 2026-09-09 retrain @ 0.05 — loosest still safe | 28 / 53 (53%) | 0 |
+| **button in the chat panel** | **53 / 53 (100%)** | 0 |
+
+**No configuration this project ever shipped cleared 53%.** And the gap is not a threshold that
+was set badly — `[wake] threshold` in config carries four superseded arguments and two reverts,
+which is what six weeks of trying to set it well looks like. The retrained model's loudest
+not-a-call scores **0.0342**, and **24 of the 53 real calls score at or under it.** Any threshold
+low enough to reach them fires on the room. The ceiling on tuning is 29/53.
+
+D52's rule applies to itself here: *the durable fix is the fixture set, not this number.* It was
+right, and it was followed — the model was retrained on LB's own room on 2026-09-09, the classes
+separated by 22x, and **the share of his calls that get answered did not move.** Retraining made
+the threshold safe. It did not make the microphone hear him.
+
+### What this costs, stated rather than discovered later
+
+**Hands-free use, outright.** A wake word can be called from the far side of the room with
+solder in both hands. A button cannot be pressed from there at all. LB made the trade because
+the calls being missed were from two feet away, but this is a real loss and `--wake-word` is
+kept for exactly the day it matters.
+
+**Conversation mode goes with it** — `[wake] conversation_s` 25.0 → 0.0. This is the half of
+the request that is easy to miss: the wake word was not the only thing that opened the
+microphone unasked. Every answered turn reopened it for twenty-five seconds. A button that is
+only the *first* way in is not "I have to hit a button to talk to him". A follow-up question now
+costs a second press, and so does answering a quiz question.
+
+**`[listen] wake_tail_s` goes to 0.0** for the opposite reason: it exists (D56) to swallow the
+tail of a spoken wake phrase, and a turn that begins with a mouse click opens into silence. Left
+at 0.25 it would delay the trigger past the start of the first word LB actually says.
+
+**The permission gate still opens the microphone without a press**, mid-turn, when he asks
+whether to run a command. That is deliberate. It sits inside a turn LB started, it is him
+answering a question he was just asked, and the panel's Approve/Deny buttons already answer it
+with no microphone at all.
+
+### A flag, not a deletion
+
+`audio/wake.py` keeps `mic_frames`, `SAMPLE_RATE_HZ` and the device helpers that `audio/listen.py`
+and four measurement scripts import, so it could not be deleted even if that were wanted. What
+matters more is that `tools/verify_wake.py` and `media/scripts/compare_wake_models.py` are how a
+future retrain would be judged, and against these same fixtures. A path nothing can run is a path
+nobody can measure, so the detector stays behind `--wake-word` — off, intact, and reversible in
+one flag plus two config lines.
+
+### The bug the change found in itself
+
+The button's busy-state list was written as a module-level `const` beside the function that reads
+it. `setState` runs during page init; a function declaration hoists and a `const` does not, so
+`hud/face-preview.html` threw `ReferenceError: Cannot access 'TALK_BUSY' before initialization`
+on load — **and still rendered his face**, drawn by the markup and the CSS, with no WebSocket, no
+animation loop and no chat wiring behind any of it.
+
+That is the failure shape this rig is most exposed to: one 2,000-line HTML file, no compiler, and
+`hud/float.py` is a frameless window with the dev tools off. An uncaught error in it is not a red
+line anywhere — it is a face that looks fine and answers nothing.
+
+Neither existing harness could see it. `tools/verify-chat-send.mjs` runs the wiring in a Node
+`vm`, where the `const` is in scope by the time anything reads it; `tools/verify_chat.py` reads
+the file as text. So `tools/verify_talk_button.py` loads the real page into QtWebEngine — the
+same Chromium `float.py` ships — over a real `HudBridge`, clicks the real button, and **fails on
+any JavaScript error the page reports.** That check is worth more than the button it was written
+for.
+
+### What the adversarial review found afterwards
+
+Six real defects, all introduced by this change, all fixed before it shipped. They are recorded
+because five of the six are the same mistake: **a control that claims something about hardware it
+is not in a position to know.**
+
+**Quiz mode had no way out left.** `Engine.leave_quiz` has exactly two callers —
+`quiz_heard_nothing`'s silent-turn counter, and `on_detect`. Switching the wake word off removed
+the second; `conversation_s = 0.0` removed the reach of the first, because the counter can only
+advance on a turn that ends having heard nothing and no turn re-arms itself any more. That left
+one exit: a phrase `base.en` has to transcribe correctly — **precisely the trap `leave_quiz`'s own
+docstring was written against.** The obvious repair is wrong: `start_listening` must NOT call
+`leave_quiz`, because during a quiz the button is how you *answer*. So the QUIZ MODE chip became a
+button. Clicking it sends `{"type":"text","value":"exit quiz"}` — no new message type, the same
+channel the paperclip uses, and typed there is no transcription to get wrong.
+
+**`turn_jobs` was never a mutex.** `_turn_thread` dequeues before it runs, so the queue is empty
+for the whole of a turn and its `maxsize=1` serialises nothing. That was harmless while
+`on_detect` was the only producer (the microphone thread stops feeding the detector the moment
+`in_turn` is set). Adding a second producer on another thread let both queue a job with
+`--wake-word`; the second turn then ran with `in_turn` clear, blocked forever on a frame that
+would never arrive, and left the rig on `listening` with the button green for the rest of the
+session. `in_turn` is claimed before the job is queued now, and given back if the queue was full.
+
+**A press behind a typed question in one batch is stale.** `hand_back` only sees presses that
+arrive in a *later* drain. One sitting behind a `text` message in the same batch is reached after
+`answer_typed` returns — a router leg plus playback — with `in_turn` cleared again, so it opened
+the microphone for a press made half a minute earlier.
+
+**And three ways the button lied about the microphone.** `setState` is not engine-only — the dev
+panel binds it to digits and letters, and its `input, button` guard stops applying the moment the
+button is disabled, because Chromium blurs a disabled element. `send()` returning true only
+proves the bytes left the browser, and there are four paths where the engine receives a press and
+correctly does nothing, none of which can send a correction. And `ws.onclose` left whatever the
+button was showing on screen for the whole outage. The button is now driven only by a `state`
+message from the process that owns the microphone, gives itself up after 4s unacknowledged with a
+card saying so, and withdraws its claim when the socket drops.
+
+### Two that were judged rather than fixed
+
+**`?solo=1` is mute.** The only control that can start a turn lives in the chat column, which
+`?solo=1` hides, and the wake word is off. `hud/float.py` now warns when started that way. Not
+fixed because solo mode is deliberately the character alone on the desktop, and `--click-through`
+— the flag it exists for — makes any button unclickable by design.
+
+**A press can land inside the 0.35s microphone-gate tail**, where frames are dropped before they
+reach even the pre-roll, so a question begun in that window loses its first syllables. Unreachable
+before: the wake phrase covered the tail with its own second of speech. Left alone because the
+mouse travel to reach the button already exceeds 350ms, and shortening the tail costs the thing it
+exists for — he would hear himself. Written up at `[speech] gate_tail_s` in the config with the
+honest fix, which is to keep the button disabled until the gate actually reopens.

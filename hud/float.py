@@ -840,6 +840,15 @@ def main(argv: list[str]) -> int:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}dim={args.dim:g}"
 
+    # ?solo=1 hides the chat column, and since 2026-09-23 the chat column holds the ONLY control
+    # that can start a turn — the wake word is off unless `main.py --voice --wake-word` asks for
+    # it. So solo mode is mute by construction. A warning rather than a refusal, for the same
+    # reason as the one below: it is LB's window and watching the face alone is a real use of it.
+    if "solo=1" in url and "chat=1" not in url:
+        print("float: ?solo=1 has no microphone button — the chat column is hidden, and that is "
+              "where it lives. He cannot be spoken to in this mode unless the assistant was "
+              "started with --wake-word.", file=sys.stderr, flush=True)
+
     if args.click_through and "solo=1" not in url:
         # A warning rather than a refusal: it is LB's window and there may be a reason. But
         # silently shipping a chat panel that cannot be typed into is worse than a line of

@@ -15,41 +15,43 @@ allows everything.
 
 ## Status — 2026-09-06
 
-**He runs.** Wake word, capture, transcription, routing across eleven destinations, voice, and
+**He runs.** Press to talk, capture, transcription, routing across eleven destinations, voice, and
 the floating face all work end to end on Windows 11. Two processes: `main.py --voice` and
 `hud/float.py`, started together by `config/start_oddball.bat`.
 
-**Verification:** 39 harnesses under `tools/verify_*.py`. 38 green. `verify_wake` sits at
-**44/60** and that is not a flake — see below.
+**Verification:** 44 harnesses under `tools/verify_*.py`, plus two in Node. `verify_wake` is
+the one red, and it is measuring a model nothing loads any more — see below.
 
 **What works well.** The free tier answers most short questions with no API call at all. The
 quiz marks locally on your own uploaded papers. Notes, the vault, Canvas deadlines, KiCad
 parsing, screen reading and the PowerShell gate are all in daily use.
 
-**The wake word is the weak link, and it is not the threshold.** Measured against the fixture
-set at the configured 0.76:
+**The wake word was the weak link for six weeks, and on 2026-09-23 it was taken out.** You now
+press a microphone button in the chat panel to talk to him. `python main.py --voice --wake-word`
+puts the old spoken trigger back; nothing else changed.
 
-```
-26 positive fixtures     14 pass, 12 fail
- 9 of those failures     score under 0.03 — he does not hear them AT ALL
-loudest negative         0.1461
-```
+![wake word versus button](media/charts/2026-09-23-wake-vs-button.svg)
 
-No threshold separates those nine from the negatives: you would have to drop below 0.03, which
-is under the loudest thing that should *not* wake him. Lowering to ~0.25 would recover three
-more positives for free — there is a clean empty gap between 0.1461 and 0.3853 — but it cannot
-reach the rest. **The model is bimodal, and the fixture set has no marginal negatives in it at
-all**, which is why every threshold change so far has looked safe against fixtures and then
-misbehaved in the room. The log across its whole life holds 2,047 near misses to 225 wakes;
-some of those near misses are ambient noise rather than real attempts, so treat the fixture
-numbers as the rigorous ones and that ratio as the symptom.
+Every wake-word configuration this project ever shipped answers **under 53%** of LB's 53
+recorded real calls — 22/53 at the threshold that ran longest, 25/53 at the one in the config
+today. **24 of the 53 score at or below 0.0342**, which is the loudest thing in the fixture set
+that is *not* a call, so no threshold reaches them without also firing on noise. Retraining the
+model on LB's own room (2026-09-09) separated the classes beautifully and did not move that
+number: it made the threshold safe, not the microphone better. Data in
+[`media/data/2026-09-23-wake-vs-button.csv`](media/data/2026-09-23-wake-vs-button.csv).
 
-Next step is a proper fixture set — deliberate marginal takes, and for the first time some
-recordings of the actual room — then either a defensible threshold or a retrained model.
+**What this costs, and it is not nothing: hands-free use.** A wake word can be called from
+across the room with solder in both hands; a button cannot be pressed from there at all. The
+trade was made because the calls being missed were from two feet away. `verify_wake` is still in
+the tree and still red on the same clips — it measures a model nothing loads, and it is kept
+because `--wake-word` is the way back and a future retrain has to be measurable against the same
+fixtures.
 
-**Also open:** false wakes still spend persona API calls on room audio, and the offline scoring
-environment (episode ledger → replay gym → bandit over the knobs that already exist) is designed
-but not built. Both are written up in `tasks/todo.md`.
+**Also open:** the offline scoring environment (episode ledger → replay gym → bandit over the
+knobs that already exist) is designed but not built; it is written up in `tasks/todo.md`. The
+item that used to sit beside it — *false wakes still spend persona API calls on room audio* —
+was closed by the button rather than solved: nothing can open the microphone now except a press,
+so there is no false wake left to spend anything.
 
 ## Things to know up front
 
@@ -191,7 +193,7 @@ different layers because they catch different failures.
 | Layer | What it stops | Where |
 |---|---|---|
 | **Mic gate** | his own voice out of the speaker — mute while speaking, plus a 0.35s tail | `audio/gate.py` |
-| **Wake tail** | the last syllable of *your* wake word, arriving after the detector fired | `audio/listen.py` |
+| **Wake tail** | the last syllable of *your* wake word, arriving after the detector fired. Off since 2026-09-23 — there is no spoken trigger left to echo | `audio/listen.py` |
 | **Credibility** | a transcript `base.en` invented out of near-silence | `orchestrator/credible.py` |
 
 **The wake tail is the subtle one.** openWakeWord fires when its rolling window is convinced,
@@ -206,6 +208,11 @@ the pre-roll is longer than that window, a real one-breath question — "Hey Mr 
 time is it?" — comes back byte-identical to a capture with no window at all. A wake tail,
 followed by silence rather than speech, never triggers, and the capture correctly returns
 silent: you get "What's up LB?" and a second chance. `wake_tail_s = 0.0` switches it off.
+
+**It is switched off as of 2026-09-23**, because the thing it corrects for stopped happening: a
+turn now begins with a mouse click, so the first capture opens into silence rather than into your
+own last syllable. The mechanism is intact and `tools/verify_wake_tail.py` still proves it at the
+value it was tuned to — `--wake-word` puts the trigger and this window back together.
 
 ## Looking at the screen
 
@@ -432,7 +439,7 @@ state and leaves your rules in place.
 python -m venv venv
 venv\Scripts\pip install -r requirements.txt
 python main.py --text                         # typing. No audio hardware, no HUD.
-python main.py                                # voice: wake word, ears, voice, face
+python main.py                                # voice: press the mic button to talk to him
 ```
 
 **Python 3.12 or 3.13.** The one version constraint this project ever had was `mediapipe`,
