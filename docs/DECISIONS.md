@@ -3575,3 +3575,79 @@ before: the wake phrase covered the tail with its own second of speech. Left alo
 mouse travel to reach the button already exceeds 350ms, and shortening the tail costs the thing it
 exists for — he would hear himself. Written up at `[speech] gate_tail_s` in the config with the
 honest fix, which is to keep the button disabled until the gate actually reopens.
+
+
+## D58 — Three answers to one 503, and only one of them is a retry
+
+**2026-10-01.** LB: *"i keep getting a error code when trying to use mr odd ball."*
+
+`google.genai.errors.ServerError: 503 UNAVAILABLE` — *"This model is currently experiencing high
+demand."* **15 routed turns of about 184 in a week, roughly 8%**, across every route, in
+clusters (four inside 51 seconds on 09-30). Google-side congestion. Nothing here was broken.
+
+### The knob that was already correct, and the comment that predicted the bill
+
+`LLM_MAX_RETRIES = 0` was set on 2026-08-22 and it was right: with the daily quota gone, the
+SDK's default of 5-6 attempts backing off to 60s turned one turn into **217 seconds**, and
+because the turn thread is the thread that drains the microphone it dropped **3,568 audio
+frames** doing it. The comment that set it also named the cost and the escape hatch:
+
+> *"a genuinely transient blip — a dropped wifi packet, a 503 — now fails the turn instead of
+> being retried invisibly. … Override with `ODDBALL_LLM_MAX_RETRIES` if a flaky link ever makes
+> that the wrong call."*
+
+Six weeks later it did. **Three attempts, not six**: ~1s + ~2s of jittered backoff, so a doomed
+call costs about three seconds rather than 217, and a 503 returns instantly (`agent 0.00s` in
+every log line) so a healthy turn pays nothing. The 217s was never a property of retrying — it
+was a property of retrying *six times with a minute of backoff*.
+
+Stated rather than discovered later: `CLOUD_TIMEOUT_S` is a PER-REQUEST timeout, not a deadline
+across attempts, so a pathological run can exceed 20s.
+
+### The sentence nobody could act on
+
+A 503 fell past every named branch of `_failure_line` into *"Something went wrong on my end."*
+That function's own docstring forbids exactly this — *"names the layer, because 'something went
+wrong' helps nobody and costs LB the debugging time of finding out which layer it was"* — and
+the most common fault in the log had the worst sentence in the file. It now names Google, says
+whose end it is, and says to wait a moment.
+
+### The fallback, and why it wraps the model rather than the agent
+
+`agents/persona_agent.py` has had one since 2026-09-15. The seven ROUTED agents had none,
+because each constructed its own `ChatGoogleGenerativeAI` by hand — a fallback would have had
+to be written eight times, in seven files, identically. `build_agent_llm` is the one place.
+
+**Per-call, and this is the whole design argument.** `firmware_agent` and `hardware_agent` bind
+`save_to_vault` and invoke the model two or three times a turn: a first pass that may call
+tools, then a follow-up that writes the answer. An agent-level retry on a 503 in the follow-up
+would re-enter the first pass, re-fire its tools, and write LB's note twice. Wrapping the model
+means only the failed call repeats, and no tool is re-entered. `Runnable.with_fallbacks` could
+not do it: its result has no `bind_tools`, and these agents use both the bound and the bare
+form of the same object.
+
+**429 never falls back, and that rail is the thing most worth testing.** A quota failure must
+reach `Engine.ask`, which latches the exhausted model for the day. Laundering it onto a second
+Gemini model would spend the ROUTER's bucket to hide the agent's exhaustion, and LB would lose
+routing an hour later for a reason nothing recorded. A harness that only proved the rescue
+would pass just as happily on code that rescued everything.
+
+**The default is a model name, not a provider**, because the error says *"this MODEL is
+experiencing high demand"*. `flash-lite` is the same SDK, the same key, the same tool-calling
+behaviour, and a different congestion pool. It is also `ROUTER_MODEL`, so a fallback spends
+routing budget — noise at 15 a week against 20 a day, and said out loud in the config comment
+rather than left to be discovered. An OpenRouter slug in `ODDBALL_AGENT_FALLBACK_MODEL` is the
+answer if Google ever goes down as a whole rather than per model.
+
+### The test double that was standing on a moved seam
+
+`verify_academic` monkeypatched `aa.ChatGoogleGenerativeAI` and went red the moment the agent
+stopped naming it. `engine/core.py` already warns about this exact shape two hundred lines from
+where the change landed — *"a real interface, with test doubles standing on it"* — about
+`_dispatch` and `verify_router`. Knowing the warning was not the same as checking for it, and
+the full sweep is what caught it rather than the reasoning that preceded it.
+
+### What is not proven
+
+None of this has met a real 503. Every check drives a stub. The measurement is `error
+ServerError` in `data/oddball.log`, and 15-in-184 is the number to beat next week.

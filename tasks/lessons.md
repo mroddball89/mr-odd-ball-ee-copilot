@@ -1829,3 +1829,38 @@ is not a process that did its job, and the observable to check is what it produc
 
 **Read the failure block before the result block.** 12 of 14 agents errored here. That number was
 available before I read a single finding, and it invalidates the summary on its own.
+
+
+## L58 — A tuned-off safety has an invoice, and the comment that set it is the bill
+
+2026-10-01. LB reported "a error code". It was a Gemini 503 on 8% of his turns, and the fix was
+a config value whose own comment had predicted the failure six weeks earlier, named the knob,
+and told me which way to turn it:
+
+> *"a genuinely transient blip — a dropped wifi packet, a 503 — now fails the turn instead of
+> being retried invisibly. … Override with `ODDBALL_LLM_MAX_RETRIES` if a flaky link ever makes
+> that the wrong call."*
+
+**I found that by reading the code around the error, not by reasoning about retries.** Had I
+started from "503 means add a retry" I would have set it to the SDK default of six and
+reintroduced the 217-second stall the comment exists to prevent. The comment did not just say
+what to do, it said what the previous engineer had already measured and ruled out — and the
+useful move was *three*, a number neither the default nor the old setting.
+
+Three rules:
+
+**When a setting looks wrong, find the commit that made it right.** A value that seems obviously
+too conservative usually got that way from a measurement. `git log -S` and the comment above it
+are faster than re-deriving the trade, and they tell you the bound the original author hit —
+here, that 217s was a property of six attempts with 60s backoff, not of retrying at all. That
+is the fact that licenses three.
+
+**A disabled safety should be re-costed, not just re-enabled.** The question was never "retry or
+not" but "how many attempts buy back the 8% without buying back the 217 seconds". The answer was
+a different number from both of the ones already on the table.
+
+**Changing a construction seam breaks whatever is standing on it.** Moving seven agents onto
+`build_agent_llm` broke `verify_academic`, which monkeypatched the class name they used to call.
+`engine/core.py` carries that exact warning about `_dispatch` and `verify_router`, and I had read
+it in this same session. Knowing the rule did not make me check for it — the full harness sweep
+did. Related: [[the-log-already-knows]], which is how the 503 was found at all.

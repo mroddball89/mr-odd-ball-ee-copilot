@@ -146,7 +146,10 @@ class _LLM:
     def __init__(self, **kw):
         captured["model"] = kw.get("model")
 
-    def bind_tools(self, tools):
+    def bind_tools(self, tools, **kwargs):
+        # `**kwargs` because `_FallbackLLM.bind_tools` forwards them. Without it the wrapper
+        # raises TypeError and the agent falls back to a bare invoke, which would silently
+        # unbind the tools this section exists to check.
         captured["bound"] = [t.name for t in tools]
         return self
 
@@ -161,10 +164,23 @@ class _LLM:
         return R()
 
 
-_real_llm = aa.ChatGoogleGenerativeAI
+# **Patched on `langchain_google_genai`, not on `aa`, and that move is the point.**
+#
+# This used to replace `aa.ChatGoogleGenerativeAI`, which the agent constructed directly. On
+# 2026-10-01 all seven routed agents moved onto `engine.models.build_agent_llm` so a 503 could
+# fall back to a second model, and the name this harness was reaching for stopped existing.
+# The double was standing on a real interface, which `engine/core.py` already warns about in
+# `_routed_turn` — the same failure, one seam along.
+#
+# Patching the library class instead keeps every check below meaning exactly what it did, and
+# buys one more: the REAL `build_agent_llm` now runs, so what is exercised is the shipping
+# builder and its fallback wrapper rather than a stub standing in for both.
+import langchain_google_genai as lcg                                 # noqa: E402
+
+_real_llm = lcg.ChatGoogleGenerativeAI
 _real_fmt = aa.format_calendar_for_llm
 
-aa.ChatGoogleGenerativeAI = _LLM
+lcg.ChatGoogleGenerativeAI = _LLM
 aa.format_calendar_for_llm = lambda *a, **k: (events.append("read calendar"),
                                               "Today's date is 2026-08-23.\n\n"
                                               "KNOWN DEADLINES:\n"
@@ -186,6 +202,10 @@ try:
     check("ACADEMIC_COLLECTION" not in open(aa.__file__, encoding="utf-8").read(),
           "and does not name the retired academic collection")
 
+    # Still the agent model and still not the router's — but now it is `build_agent_llm` that
+    # guarantees it for all seven agents at once, rather than seven hand-rolled constructors
+    # that each had to get it right. `tools/verify_agent_fallback.py` section 6 is the other
+    # half: it parses each agent to prove none of them builds a model any other way.
     check(captured["model"] == "gemini-3.5-flash",
           "it runs on the agent model, not the router's lite model",
           f"got {captured['model']!r}")
@@ -234,7 +254,7 @@ try:
     check("using ONLY the calendar below" in captured["prompt"],
           "...and the strict directive still stands, so he refuses rather than inventing")
 finally:
-    aa.ChatGoogleGenerativeAI = _real_llm
+    lcg.ChatGoogleGenerativeAI = _real_llm
     aa.format_calendar_for_llm = _real_fmt
 
 

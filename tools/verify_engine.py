@@ -353,6 +353,24 @@ check("few seconds" in _failure_line(_E("429 RESOURCE_EXHAUSTED")),
       _failure_line(_E("429 RESOURCE_EXHAUSTED")))
 check("model name" in _failure_line(_E("404 NOT_FOUND")),
       "a retired model name says so", _failure_line(_E("404 NOT_FOUND")))
+
+# The most common failure in `data/oddball.log` — 15 turns of ~184 in the week to 2026-10-01,
+# about 8% — and until then it got the generic sentence. The real body, verbatim from the log.
+_503 = ("503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently "
+        "experiencing high demand. Spikes in demand are usually temporary. Please try again "
+        "later.', 'status': 'UNAVAILABLE'}}")
+_said_503 = _failure_line(_E(_503), record=False)
+check("servers are busy" in _said_503.lower(),
+      "a 503 says Google's servers are busy, not 'something went wrong'", _said_503)
+check("their end" in _said_503.lower(),
+      "and says whose end it is, so LB does not go hunting a fault on this machine", _said_503)
+check("moment" in _said_503.lower() or "again" in _said_503.lower(),
+      "and tells him what to do about it", _said_503)
+# The branch above must not swallow the two that have better sentences of their own.
+check("quota exceeded for today" in _failure_line(_E(_DAILY_429), record=False).lower(),
+      "and a daily 429 still gets the quota sentence, not the outage one")
+check("model name" in _failure_line(_E("404 NOT_FOUND"), record=False),
+      "and a 404 still gets the model-name sentence")
 check("key" in _failure_line(_E("PERMISSION_DENIED")),
       "a bad key says so", _failure_line(_E("PERMISSION_DENIED")))
 

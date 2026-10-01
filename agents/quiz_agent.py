@@ -115,12 +115,10 @@ def explain_quiz_answer(question: str, correct_answer: str, user_answer: str = "
         from langchain_google_genai import ChatGoogleGenerativeAI    # noqa: PLC0415
 
         from engine.llm_text import extract_text_content             # noqa: PLC0415
-        from engine.models import AGENT_MODEL, CLOUD_TIMEOUT_S, LLM_MAX_RETRIES       # noqa: PLC0415
+        from engine.models import build_agent_llm                             # noqa: PLC0415
         from tools.memory_manager import format_memory_for_llm       # noqa: PLC0415
 
-        llm = ChatGoogleGenerativeAI(model=AGENT_MODEL, temperature=0.1,
-                                     max_retries=LLM_MAX_RETRIES,
-                                 timeout=CLOUD_TIMEOUT_S)
+        llm = build_agent_llm(temperature=0.1)
         prompt = ChatPromptTemplate.from_template(EXPLANATION_PROMPT).format(
             chat_history=format_memory_for_llm(),
             question=question,

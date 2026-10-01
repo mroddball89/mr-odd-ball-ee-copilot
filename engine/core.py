@@ -378,6 +378,23 @@ def _failure_line(exc: Exception, *, where: str = "", record: bool = True) -> st
         # A per-MINUTE 429 is a different animal: it clears in seconds, and telling him to
         # come back tomorrow over a burst would be wrong.
         said = "I'm being rate limited for a moment. Ask me again in a few seconds."
+    # **The most common fault in the log had the vaguest sentence in this function.**
+    #
+    # Measured in the week to 2026-10-01: 15 turns of about 184 died on `503 UNAVAILABLE`,
+    # roughly 8%, every one of them falling past every branch here into the `else` below —
+    # "Something went wrong on my end." That is precisely what this docstring says not to do:
+    # *names the layer, because "something went wrong" helps nobody and costs LB the debugging
+    # time of finding out which layer it was.*
+    #
+    # It is Google's phrasing that makes this worth separating. The body reads "This MODEL is
+    # currently experiencing high demand. Spikes in demand are usually temporary" — so it is
+    # transient, it is not his key, it is not his quota, and the useful instruction is to wait a
+    # moment rather than to go looking for a fault on this machine.
+    #
+    # Above NOT_FOUND only for readability; the branches are mutually exclusive in practice.
+    elif "503" in text or "UNAVAILABLE" in text or "500" in text or "502" in text:
+        said = ("Google's servers are busy right now, so that one did not get through. "
+                "That's their end, not yours — ask me again in a moment.")
     elif "NOT_FOUND" in text or "404" in text:
         said = "That model name isn't valid any more. The details are on the screen."
     elif "PERMISSION_DENIED" in text or "API key" in text:
@@ -603,9 +620,15 @@ class Engine:
                 named = [m for m in (ROUTER_MODEL, AGENT_MODEL, PERSONA_MODEL)
                          if m and quota.names_model(str(exc), m)]
                 # Nothing named means we cannot tell which bucket ran dry. Latch NOTHING
-                # rather than guess: a wrong latch costs a day of silence, and the next turn
-                # now fails in 0.2s (LLM_MAX_RETRIES=0) rather than 217s, so rediscovering it
-                # is cheap. Guessing was only ever worth it when the retry was expensive.
+                # rather than guess: a wrong latch costs a day of silence, and rediscovering an
+                # exhausted bucket is cheap. Guessing was only ever worth it when the retry was
+                # expensive.
+                #
+                # **"Cheap" was 0.2s at `LLM_MAX_RETRIES=0`; it is ~3s at the 3 configured on
+                # 2026-10-01**, because three attempts add ~1s + ~2s of backoff before the 429
+                # is believed. Still cheap, and still far from the 217s that made guessing
+                # tempting — but it is no longer free, and this is the line that would have
+                # gone quietly out of date.
                 for model in named:
                     quota.note(model, exc)
                 t.extras.append(f"quota latched: {','.join(named) if named else 'none (unnamed model)'}")

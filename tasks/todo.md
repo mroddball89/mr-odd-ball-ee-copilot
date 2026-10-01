@@ -4808,3 +4808,157 @@ tell. Nothing had been refuted; nothing had even been checked. All eleven were v
 against the source afterwards — six real, two judged, three genuinely not defects. A post-
 processing step that cannot distinguish "disproved" from "never ran" will report an all-clear on
 a review that did not happen.
+
+# Stage 27 — The 503 that fails a turn, and the three things that stop it
+
+LB: *"i keep getting a error code when trying to use mr odd ball."*
+
+`google.genai.errors.ServerError: 503 UNAVAILABLE — "This model is currently experiencing high
+demand."` **15 failed turns out of ~184 in the week to 2026-10-01, about 8%.** Every route, so
+not one agent; clustered (four inside 51 seconds on 09-30), so Google-side congestion rather
+than anything here. `reflection: turn-failed/academic (seen 8 times)` — "sync my schedule" is
+the worst-hit question.
+
+**Nothing is broken.** `LLM_MAX_RETRIES = 0` was set on 2026-08-22 for a measured reason, and
+the comment that sets it predicted this exact bill:
+
+> *"a genuinely transient blip — a dropped wifi packet, a 503 — now fails the turn instead of
+> being retried invisibly. … Override with `ODDBALL_LLM_MAX_RETRIES` if a flaky link ever makes
+> that the wrong call."*
+
+That day has arrived. What follows is the invoice.
+
+## 1. Turn the retry back on, bounded
+
+- [x] **`ODDBALL_LLM_MAX_RETRIES=3` in `.env`.** Google's SDK already lists 503 as retryable
+      (`_RETRY_HTTP_STATUS_CODES`), and `langchain_google_genai` passes `max_retries` straight
+      through as `HttpRetryOptions(attempts=...)`. At 0 that becomes `stop_after_attempt(1)` —
+      the SDK's documented "never retry" strategy.
+- [x] **Three, not six.** The 217-second stall that justified 0 came from the SDK default of
+      5–6 attempts with backoff capped at 60s. Three attempts is ~1s + ~2s of jitter ≈ **3s**
+      added to a doomed call. The 503s return instantly (`agent 0.00s` in every log line), so a
+      healthy turn pays nothing.
+- [x] **Say the cost out loud:** `timeout=CLOUD_TIMEOUT_S` is per-REQUEST, not a deadline across
+      attempts, so a pathological run could exceed 20s. Accepted, and written down rather than
+      discovered.
+- [x] **Fix the comments this falsifies.** `engine/models.py` says "**Zero, and that is
+      measured**"; `engine/core.py` says "the next turn now fails in 0.2s (LLM_MAX_RETRIES=0)".
+      Both become wrong the moment the env var is set. A config comment that lies is worse than
+      none.
+
+## 2. Make him say which end broke
+
+- [x] **A 503 branch in `_failure_line`.** Today a 503 falls past every named branch into
+      *"Something went wrong on my end. It's on the screen."* — the vaguest sentence in the
+      file, for the most common fault. It should name Google and say to try again, because the
+      whole argument of that function is *"names the layer, because 'something went wrong'
+      helps nobody."*
+- [x] Match on `503`/`UNAVAILABLE`, above the generic `else` and below the quota branches.
+
+## 3. Give the agents the fallback the persona already has
+
+- [x] **`build_agent_llm()` in `engine/models.py`**, mirroring `build_persona_llm`. Seven agents
+      construct `ChatGoogleGenerativeAI(model=AGENT_MODEL, …)` by hand today; a fallback has to
+      live in one place or it will be in six.
+- [x] **Per-CALL, not per-turn, and that is the safety argument.** Retrying the whole agent
+      would re-run whatever tools had already run — `save_to_vault` twice is a duplicated note.
+      A wrapper whose `invoke` falls back, and whose `bind_tools` returns another wrapper,
+      retries only the model call that actually failed.
+- [x] **Server errors only — 500/502/503/504 and UNAVAILABLE. Never 429.** A quota failure must
+      reach the latch in `Engine.ask`, not be laundered onto a second model whose bucket the
+      router needs.
+- [x] **Default `gemini-3.5-flash-lite`**, overridable with `ODDBALL_AGENT_FALLBACK_MODEL`. The
+      error says *"this **model** is experiencing high demand"*, so a different model name is
+      the cheap escape; same SDK, so tool-calling behaviour is unchanged. Cost: it shares the
+      router's 20-a-day bucket. At ~15 fallbacks a week that is noise, and an OpenRouter slug
+      in that env var is the cross-provider option if a whole-Google outage ever matters.
+- [x] **A harness that bites** — `tools/verify_agent_fallback.py`: a stub primary that raises
+      503 proves the fallback answered; one that raises 429 proves it did NOT, and the
+      exception still reaches the caller.
+
+
+## Review — Stage 27
+
+All three shipped, in order, and the rig was restarted onto them (PIDs 18588 / 46924,
+2026-10-01 12:38) — because the last stage proved that a change which is committed but not
+running is a change LB does not have.
+
+### 1. The retry, and the proof it reaches the right place
+
+`ODDBALL_LLM_MAX_RETRIES=3`. Setting an env var is not evidence, so the claim was checked
+against the SDK's own machinery rather than asserted:
+
+```
+configured LLM_MAX_RETRIES  = 3
+SDK retryable status codes  = (408, 429, 500, 502, 503, 504)
+attempts allowed            = 3
+   code 503 -> retried: True        code 429 -> retried: True
+   code 500 -> retried: True        code 400 -> retried: False
+
+max_retries=0 (the old setting) -> attempts allowed = 1
+never configured at all         -> attempts allowed = 1
+```
+
+The old setting really was a single attempt — `retry_args` returns `stop_after_attempt(1)` for
+both `attempts=0` and an unset option, which the SDK's own docstring calls "the 'never retry'
+stop strategy". **429 is retried too**, so a dry quota now costs ~3s instead of 0.2s before the
+latch believes it. That is written into `engine/core.py` where the old 0.2s claim was.
+
+### 2. The sentence
+
+A 503 used to fall past every branch of `_failure_line` into *"Something went wrong on my
+end."* — the vaguest sentence in the file, for 8% of all turns. It now says:
+
+> *"Google's servers are busy right now, so that one did not get through. That's their end, not
+> yours — ask me again in a moment."*
+
+Five checks in `verify_engine`, including two that prove the new branch did not swallow the
+quota and model-name sentences that already read better.
+
+### 3. The fallback
+
+`build_agent_llm()` in `engine/models.py`, and all eight construction sites across seven agents
+now go through it. `ODDBALL_AGENT_FALLBACK_MODEL` defaults to `gemini-3.5-flash-lite`.
+
+**Per-call, not per-turn, and that is a safety property.** `firmware_agent` and
+`hardware_agent` both bind `save_to_vault` and invoke the model two or three times a turn. An
+agent-level retry would re-run a first pass whose tools had already fired, and LB would get the
+same note written twice. `_FallbackLLM` wraps the MODEL, so only the call that failed repeats.
+`verify_agent_fallback` section 4 states it as a count: one failed tool-calling pass costs
+exactly one primary try and one fallback try.
+
+**429 never falls back**, and that is the rail worth having a harness for. A quota failure has
+to reach `Engine.ask`'s latch; laundering it onto a second Gemini model would spend the
+ROUTER's bucket to hide the agent's exhaustion, and routing would die an hour later for a
+reason nothing wrote down.
+
+`Runnable.with_fallbacks` was refused: it returns something with no `bind_tools`, and these
+agents use both the bound and the bare form of the same object.
+
+### What broke on the way, and what it cost
+
+`verify_academic` went red — it monkeypatched `aa.ChatGoogleGenerativeAI`, and that name
+stopped existing the moment the agent started building its model through `build_agent_llm`.
+**`engine/core.py` already carries this warning in `_routed_turn`** — *"that signature is
+stubbed by `tools/verify_router.py` ... a real interface, with test doubles standing on it"* —
+and this is the same failure one seam along. Fixed by patching `langchain_google_genai`
+instead, which keeps every existing check meaning what it did and additionally exercises the
+real builder and wrapper rather than a stub standing in for both. Six agents also had four
+orphaned imports each; those are gone.
+
+### Verification
+
+`verify_agent_fallback` **33/33 (new)**, `verify_engine` **137/137** (was 132),
+`verify_academic` 31/31, `verify_agents` 78/78, `verify_router` 267/267, `verify_quiz`
+129/129, `verify_notes` 142/142, `verify_launch` 238/238, `verify_os_guard` 130/130,
+`verify_screen` 53/53, `verify_define` 7068/7068, `verify_corpus_hint` 25/25,
+`verify_talk_button` 41/41, `verify_chat` 58/58, `verify_typed` 104/104, `verify_deafness`
+25/25, `verify_upload` 187/187, `verify_local_router` 64/64.
+
+### What is NOT proven, and is the next week's job
+
+**None of this has met a real 503.** Every check above drives a stub that raises one. The
+measurement that matters is the same line that found the problem — `error ServerError` in
+`data/oddball.log` — and it should be re-counted after a week of use. 15 in 184 is the number
+to beat; if it does not fall, the fallback is firing and also failing, and the next move is an
+OpenRouter slug in `ODDBALL_AGENT_FALLBACK_MODEL` rather than another Gemini name.

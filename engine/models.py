@@ -62,7 +62,8 @@ from dotenv import load_dotenv
 
 LOG = logging.getLogger("oddball.models")
 
-__all__ = ["ROUTER_MODEL", "AGENT_MODEL", "PERSONA_MODEL", "VISION_MODEL",
+__all__ = ["ROUTER_MODEL", "AGENT_MODEL", "AGENT_FALLBACK_MODEL", "build_agent_llm",
+           "PERSONA_MODEL", "VISION_MODEL",
            "PERSONA_FALLBACK_MODEL", "OPENROUTER_BASE_URL", "OPENROUTER_API_KEY",
            "LOCAL_BASE_URL", "LOCAL_API_KEY",
            "persona_provider", "build_persona_llm",
@@ -179,7 +180,25 @@ warnings.filterwarnings("ignore", message=r".*uses fixed sampling defaults.*",
 
 # Overridable from .env so LB can move a job to another model without editing code — which is
 # the whole reason this file exists, since the name used to be hardcoded in seven places.
-# How many times a failed request is retried. **Zero, and that is measured.**
+# How many times a failed request is retried. **The default is zero, and that is measured.**
+#
+# ==========================================================================================
+# 0 -> 3 on 2026-10-01, via `ODDBALL_LLM_MAX_RETRIES` in `.env`. The paragraph below is still
+# the argument for the DEFAULT; this is the measurement that overrode it.
+# ==========================================================================================
+#
+# The cost named at the bottom of this comment — "a genuinely transient blip ... a 503 ... now
+# fails the turn" — came due. In the week to 2026-10-01, **15 turns of about 184 died on a
+# Gemini `503 UNAVAILABLE`, roughly 8%**, across every route, in clusters: four inside 51
+# seconds on 09-30. Google-side congestion, not a fault here.
+#
+# The 217 seconds below came from the SDK's own default of 5-6 attempts with backoff capped at
+# 60s. **Three attempts is ~1s + ~2s of jittered backoff**, so a call that was always going to
+# fail costs about three seconds, and a 503 returns instantly (`agent 0.00s` in every log line)
+# so a healthy turn pays nothing.
+#
+# Known and accepted: `CLOUD_TIMEOUT_S` is a PER-REQUEST timeout, not a deadline across
+# attempts, so a pathological run can exceed 20s. Written down rather than discovered later.
 #
 # The google-genai SDK retries a 429 with exponential backoff - 1.78s, 2.54s, 4.44s, 8.79s,
 # 16.5s - and on 2026-08-22 that turned one turn into **217 seconds** while the free tier was
@@ -227,6 +246,24 @@ CLOUD_TIMEOUT_S = float(os.environ.get("ODDBALL_CLOUD_TIMEOUT_S", "20"))
 
 ROUTER_MODEL = os.environ.get("ODDBALL_ROUTER_MODEL", "gemini-3.5-flash-lite")
 AGENT_MODEL = os.environ.get("ODDBALL_AGENT_MODEL", "gemini-3.5-flash")
+
+# What answers a routed question when AGENT_MODEL's servers will not. Added 2026-10-01.
+#
+# **A different model NAME, not a different provider, and the error says why.** Gemini's 503
+# body is *"This MODEL is currently experiencing high demand"* — the congestion is per model, so
+# the cheapest escape from `flash` being busy is `flash-lite`, which is the same SDK, the same
+# key and the same tool-calling behaviour. Nothing about an agent's prompt has to change.
+#
+# **What it costs, said plainly:** this is also `ROUTER_MODEL`, so a fallback spends out of the
+# bucket routing needs. At the measured rate — 15 failures in a week — that is noise against 20
+# a day, and `Engine.ask`'s latch still protects the bucket if it ever does run dry.
+#
+# **An OpenRouter slug works here too** (`vendor/model`, as `ODDBALL_PERSONA_MODEL` already
+# uses) and is the real answer if Google ever goes down as a whole rather than per model.
+# `build_agent_llm` picks the client off the slash, exactly as `persona_provider` does.
+#
+# Set it equal to AGENT_MODEL, or empty, to switch the whole mechanism off.
+AGENT_FALLBACK_MODEL = os.environ.get("ODDBALL_AGENT_FALLBACK_MODEL", "gemini-3.5-flash-lite")
 
 # --- the persona, which is the one route that does not have to be Gemini ------------------
 #
@@ -322,6 +359,137 @@ LOCAL_BASE_URL = os.environ.get("ODDBALL_LOCAL_BASE_URL", "").strip()
 # So it is a placeholder rather than a secret, and saying so here stops the next person hunting
 # for where the local key is configured.
 LOCAL_API_KEY = os.environ.get("ODDBALL_LOCAL_API_KEY", "not-needed-for-a-local-server")
+
+
+# Status codes that mean "the server, not the request". Lifted from the google-genai SDK's own
+# `_RETRY_HTTP_STATUS_CODES` minus 408 and 429: a timeout is `CLOUD_TIMEOUT_S`'s business, and
+# 429 is the one that must NEVER come here — see `_is_transient_server_error`.
+_SERVER_ERROR_CODES = frozenset({500, 502, 503, 504})
+
+
+def _is_transient_server_error(exc: BaseException) -> bool:
+    """Is this a server that is busy, rather than a request that is wrong or a budget that is gone?
+
+    **429 is excluded deliberately, and it is the whole safety argument of this module.** A quota
+    failure has to reach `Engine.ask`, which latches the exhausted model for the rest of the day
+    (`engine/quota.py`). Retrying it on a second Gemini model would spend the ROUTER's bucket to
+    paper over the agent's, hide the exhaustion from the latch, and leave LB with no routing an
+    hour later for reasons nothing logged. A 503 is the opposite: nothing is used up, the server
+    is simply busy, and Google's own body says *"Spikes in demand are usually temporary."*
+
+    The status code is preferred over the message because `google.genai.errors.APIError` carries
+    one. The substring pass is for everything that does not — a `RuntimeError` raised by a
+    harness stub, or a provider whose client wraps the error in something plainer.
+    """
+    code = getattr(exc, "code", None)
+    if isinstance(code, int):
+        return code in _SERVER_ERROR_CODES
+    text = str(exc)
+    if "429" in text or "RESOURCE_EXHAUSTED" in text:
+        return False
+    return any(marker in text for marker in ("503", "502", "504", "UNAVAILABLE", "500 INTERNAL"))
+
+
+class _FallbackLLM:
+    """A chat model that answers on a second model when the first one's SERVER is busy.
+
+    ## Per CALL, and that is a safety property rather than a style choice
+
+    The obvious place for a fallback is around the agent: catch, rebuild, run the agent again.
+    It is also wrong here, because an agent run is not idempotent. `agents/firmware_agent.py`
+    and `agents/hardware_agent.py` both bind `save_to_vault`, and every one of them invokes the
+    model two or three times — a first pass that may call tools, then a follow-up that writes
+    the answer. A 503 on the FOLLOW-UP would re-run a first pass whose tools had already fired,
+    and LB would get the note he asked for, twice.
+
+    Wrapping the model instead means only the call that actually failed is repeated. Nothing a
+    tool did is undone or redone, because no tool is re-entered.
+
+    ## Why not `Runnable.with_fallbacks`
+
+    LangChain has one, and it returns a `RunnableWithFallbacks` that has no `bind_tools`. The
+    agents here use both forms of the same object — `llm.bind_tools(TOOLS).invoke(...)` for the
+    first pass and a bare `llm.invoke(...)` for the follow-up — so the fallback has to survive
+    binding. `bind_tools` below returns another wrapper with the tools bound to BOTH sides,
+    which is the one thing the built-in cannot do.
+
+    Everything else delegates to the primary, so this is a drop-in wherever a chat model was.
+    """
+
+    def __init__(self, primary, make_fallback, label: str = "") -> None:
+        # Assigned first: `__getattr__` below reads `_primary`, and an instance that is asked
+        # for an attribute before this line would recurse into it forever.
+        self._primary = primary
+        self._make_fallback = make_fallback
+        self._label = label
+
+    def bind_tools(self, tools, **kwargs):
+        """Bind to both sides, so a fallback can answer a tool-calling first pass too."""
+        return _FallbackLLM(self._primary.bind_tools(tools, **kwargs),
+                            lambda: self._make_fallback().bind_tools(tools, **kwargs),
+                            self._label)
+
+    def invoke(self, *args, **kwargs):
+        try:
+            return self._primary.invoke(*args, **kwargs)
+        except Exception as exc:                                       # noqa: BLE001
+            if not _is_transient_server_error(exc):
+                raise
+            LOG.warning("agent model %s returned %s — answering on %s instead",
+                        AGENT_MODEL, type(exc).__name__, self._label or AGENT_FALLBACK_MODEL)
+            # NOT wrapped in its own try. A fallback that also fails must raise its own
+            # exception to `Engine.ask`, which is where the quota latch and `_failure_line`
+            # live — swallowing it here would cost the turn its error message.
+            return self._make_fallback().invoke(*args, **kwargs)
+
+    def __getattr__(self, name):
+        """Anything this class does not define behaves exactly as the primary does."""
+        return getattr(self._primary, name)
+
+
+def build_agent_llm(temperature: float = 0.1):
+    """The chat model for every ROUTED agent — academic, firmware, hardware, math, os, web, quiz.
+
+    Seven agents constructed `ChatGoogleGenerativeAI(model=AGENT_MODEL, ...)` by hand before
+    this existed, which is why none of them had a fallback: adding one would have meant adding
+    it eight times, in eight files, identically. `build_persona_llm` had made the same argument
+    for the persona a fortnight earlier and this is the other half of it.
+
+    Returns the plain model when no fallback is configured, so a box with
+    `ODDBALL_AGENT_FALLBACK_MODEL=""` behaves exactly as it did before 2026-10-01.
+    """
+    from langchain_google_genai import ChatGoogleGenerativeAI          # noqa: PLC0415
+
+    def _google(name: str):
+        return ChatGoogleGenerativeAI(model=name, temperature=temperature,
+                                      max_retries=LLM_MAX_RETRIES, timeout=CLOUD_TIMEOUT_S)
+
+    primary = _google(AGENT_MODEL)
+    if not AGENT_FALLBACK_MODEL or AGENT_FALLBACK_MODEL == AGENT_MODEL:
+        return primary
+
+    def _fallback():
+        # The slash test is `persona_provider`'s, for the same reason: a name with a vendor in
+        # it is an OpenRouter slug and needs the OpenAI-shaped client, and the two have to
+        # agree or the call 404s on a model the service has never heard of.
+        if "/" in AGENT_FALLBACK_MODEL:
+            if not OPENROUTER_API_KEY:
+                raise RuntimeError(
+                    f"ODDBALL_AGENT_FALLBACK_MODEL={AGENT_FALLBACK_MODEL!r} is an OpenRouter "
+                    f"slug but OPENROUTER_API_KEY is not set")
+            from langchain_openai import ChatOpenAI                    # noqa: PLC0415
+
+            return ChatOpenAI(model=AGENT_FALLBACK_MODEL, temperature=temperature,
+                              max_retries=LLM_MAX_RETRIES,
+                              base_url=OPENROUTER_BASE_URL, api_key=OPENROUTER_API_KEY,
+                              default_headers={
+                                  "HTTP-Referer": "https://github.com/mroddball89/mr-odd-ball-ee-copilot",
+                                  "X-Title": "Mr Odd Ball EE Copilot",
+                              },
+                              timeout=CLOUD_TIMEOUT_S)
+        return _google(AGENT_FALLBACK_MODEL)
+
+    return _FallbackLLM(primary, _fallback, AGENT_FALLBACK_MODEL)
 
 
 def persona_provider() -> str:
