@@ -49,9 +49,8 @@ ORDER = ("tiny.en", "base.en", "small.en")
 # What the Pi measured, from config/oddball.toml [stt]. Cited, not re-measured — the Pi is gone.
 PI_SECONDS = {"tiny.en": 1.225, "base.en": 2.26}      # midpoints of 1.05-1.40 and 2.03-2.49
 
-MUST_NOT_ROUTE = {"165632_so-", "165705_cool-", "162259_available-", "084910_elbow-",
-                  "165715_to-meet-them-", "170750_i-ll-see-you-in-the-next-video-",
-                  "181033_we-ll-see-you-in-the-next-one-"}
+# By timestamp: the rest of a clip name is what was said, so the published CSV leaves it out.
+MUST_NOT_ROUTE = {"165632", "165705", "162259", "084910", "165715", "170750", "181033"}
 
 
 def esc(t: str) -> str:
@@ -72,7 +71,7 @@ def load():
 def stats(rows: list[dict]) -> dict:
     judged = [r for r in rows if r["expected"]]
     sched = [r for r in rows if r["expected"] == "academic"]
-    noise = [r for r in rows if r["clip"] in MUST_NOT_ROUTE]
+    noise = [r for r in rows if r["clip"].split("_")[0] in MUST_NOT_ROUTE]
     return {
         "right": sum(r["correct"] == "yes" for r in judged),
         "judged": len(judged),

@@ -1,5 +1,7 @@
 # Command fixtures — LB's actual voice
 
+The recordings stay on LB's computer and are not in this repository, because it is public.
+
 Recorded live on the Pi (C270 webcam, 16kHz mono) on 2026-08-12 by running with
 `--save-captures`, then promoted here. **The filename encodes the intent the router must
 reach, not the words spoken** — which is the point.

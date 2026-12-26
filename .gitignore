@@ -142,9 +142,8 @@ tests/fixtures/wake/**/*.wav
 
 # The same rule, same session, same reasoning: the sleep-phrase and near-miss command clips
 # recorded on 2026-09-06/07 are LB saying "go to sleep", "goodnight", "that's all" and a set of
-# deliberate near-misses in his own house. 14 command fixtures committed before this line stay
-# tracked, for the reason above — `tools/verify_router.py` and `verify_speakable.py` run
-# against them on a clone.
+# deliberate near-misses in his own house. None are tracked, so a fresh clone has to record its
+# own before `tools/verify_stt.py`'s optional real-voice check can run.
 tests/fixtures/commands/**/*.wav
 
 # Rotated or hand-kept copies of the runtime log. `*.log` above does not match a suffixed name
@@ -156,5 +155,5 @@ tests/fixtures/commands/**/*.wav
 # Stderr captures: progress bars, not source.
 *.err
 
-# Leftover wake-word training downloads and output (about 2 GB, regenerable).
+# Wake-word training data, if anybody ever brings it back.
 training/
