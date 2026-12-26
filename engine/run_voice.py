@@ -3,7 +3,7 @@
 Module:  run_voice.py
 Purpose: The voice loop — press the button, he listens, he answers out loud.
 Author:  LB
-Date:    2026-08-10 (as run_wake.py, when a spoken name was the only way in)
+Date:    2026-08-10
 
 Wires the microphone to the character rig, to Whisper, to the Engine and to his voice.
 
@@ -17,21 +17,8 @@ Flow:  a press of the microphone button in the chat panel
          -> `speaking`, mic gated                 (his mouth driven by the real audio)
          -> back to rest.
 
-## The button replaced a wake word on 2026-09-23
-
-For six weeks the first line of that flow was openWakeWord scoring every 80ms frame, and it was
-the weakest thing in the project. `config/oddball.toml`'s `[wake] threshold` still carries the
-four superseded arguments it went through — 0.30, 0.50, 0.76, 0.53 — and after the 2026-09-09
-retrain took it to 0.20 the measurement said the lever had stopped working: the loudest not-a-call
-collapsed to 0.0342 and **24 of LB's 53 recorded real calls score at or under it**, which no
-threshold can reach without also firing on noise. `media/charts/2026-09-23-wake-vs-button.svg`.
-
-`--wake-word` puts the detector back, unchanged and off by default. It is a flag rather than a
-deletion because `tools/verify_wake.py` and `media/scripts/compare_wake_models.py` are how a
-future retrain would be judged, and a path nothing can run is a path nobody can measure.
-
-**What it costs is hands-free use**, and that is the whole of the trade: a wake word can be
-called from across the room, a button cannot be pressed from there.
+The button is the only way in. A wake word did this job until 2026-09-23; docs/DECISIONS.md
+has the measurements that ended it, and `media/charts/2026-09-23-wake-vs-button.svg` the chart.
 
 Three threads: the event loop owns the rig link and the timers, the microphone runs in its own
 because sounddevice's read() blocks, and speech runs in a third because playback blocks too —
@@ -46,7 +33,6 @@ import argparse
 import asyncio
 import logging
 import queue
-import random
 import signal
 import sys
 import threading
@@ -61,10 +47,10 @@ import numpy as np                                             # noqa: E402
 
 from audio.gate import MicGate                                 # noqa: E402
 from audio.listen import UtteranceRecorder, build_vad          # noqa: E402
+from audio.mic import mic_frames                                # noqa: E402
 from audio.say import PiperSynth, Speaker                      # noqa: E402
 from audio.stt import Transcriber                              # noqa: E402
 from audio.stt import build_model as build_whisper             # noqa: E402
-from audio.wake import Detection, WakeDetector, build_model, mic_frames  # noqa: E402
 from engine import models                                       # noqa: E402
 from engine.core import Engine                                 # noqa: E402
 from engine.turn import Turn                                   # noqa: E402
@@ -73,17 +59,8 @@ from orchestrator.settings import load_config                 # noqa: E402
 
 LOG = logging.getLogger("oddball.run")
 
-# How much audio the microphone thread keeps in hand, so a turn can start slightly in the past.
-#
-# The wake word does not fire the instant you stop saying it — openWakeWord scores a rolling
-# window, so the detection lands a few frames later, and by then you are already into the next
-# word. Those frames were being fed to the detector and discarded. Measured live: "what time is
-# it" arrived as 0.48s of audio and transcribed as "with time." — the answer was right only
-# because the router matches keywords.
-#
-# 0.4s is a compromise. Longer recovers more of the run-up but drags the tail of the wake
-# phrase itself into the transcript and costs transcription time; shorter clips the first word
-# again.
+# How much audio the microphone thread keeps in hand, so a turn starts slightly before the press
+# and the first word is not clipped.
 PREBUFFER_FRAMES = 5        # 5 x 80ms = 0.40s
 
 # How often a wedged frame queue may say so. See the `queue.Full` branch in `_listen_thread`:
@@ -128,9 +105,7 @@ def _warm_local_router() -> None:
 
 
 def _listen_thread(
-    detector: "WakeDetector | None",
     device: str,
-    on_detect,
     stop: threading.Event,
     gate: MicGate | None = None,
     in_turn: threading.Event | None = None,
@@ -140,33 +115,15 @@ def _listen_thread(
 ) -> None:
     """Pull frames from the mic and route them, until told to stop.
 
-    Runs off the event loop because sounddevice's read() blocks. Detections cross back via
-    HudBridge.broadcast_threadsafe, which is the only thread boundary in the program.
-
-    One microphone, two consumers. Normally frames are scored for the wake word; once a turn
-    is under way they are handed to it instead, because `UtteranceRecorder` takes the very
-    same 1280-sample frame that `WakeDetector` does. There is no second stream, no second
-    device to pick, and no chance of the two disagreeing about the format.
-
-    ## `detector=None` is the shipping configuration (2026-09-23)
-
-    There is no wake word any more unless `--wake-word` asks for one: a turn starts when LB
-    presses the microphone button in the chat panel. With no detector there is exactly ONE
-    consumer, and every frame arriving while no turn is capturing is **read and dropped on the
-    floor** — which is what this loop already did with them, one line later, after scoring.
-
-    **The frames are still pulled.** Not pausing the pull is the whole reason this thread
-    exists: `sounddevice`'s read() blocks, and a stream nobody drains backs up inside
-    PortAudio and comes back as input overflows — a flaky microphone rather than the deliberate
-    idle it would be. Opening the device per press instead was considered and refused: device
-    open on WASAPI costs a few hundred milliseconds, and it would be spent between the press
-    and the first frame, which is precisely where the first word of the question lives.
+    Runs off the event loop because sounddevice's read() blocks. While no turn is capturing,
+    every frame is read and dropped. **The frames are still pulled**: a stream nobody drains
+    backs up inside PortAudio and comes back as input overflows. Opening the device per press
+    instead would spend a few hundred milliseconds exactly where the first word lives.
 
     While the gate is shut, frames are still *pulled* and merely not passed on. Pausing the
     pull instead would back up PortAudio and produce input overflows, which present as a
-    flaky microphone rather than as the deliberate mute they would be. This applies to the
-    turn as much as to the detector — it is what stops his own answer being captured as your
-    next question.
+    flaky microphone rather than as the deliberate mute they would be. It is
+    what stops his own answer being captured as your next question.
 
     ## `in_turn` is not the same question as "is he listening right now" (2026-08-29)
 
@@ -187,8 +144,8 @@ def _listen_thread(
        OS command. The voiced-ratio floor in `orchestrator/credible.py` now refuses it; this
        stops it being recorded in the first place.
 
-    So `capturing` is the event that gates the handover, and `in_turn` keeps its original job:
-    it says the wake detector must not be fed, because a wake word inside a turn is a loop.
+    So `capturing` is the event that gates the handover, and `in_turn` says a turn
+    is running.
     """
     recent: deque[np.ndarray] = deque(maxlen=PREBUFFER_FRAMES)
     handed_over = False
@@ -214,7 +171,7 @@ def _listen_thread(
                     continue
 
                 if not handed_over:
-                    # Hand the turn the moments just BEFORE the wake word fired, or it starts
+                    # Hand the turn the moments just BEFORE the press, or it starts
                     # listening a beat after you already began the question.
                     for held in recent:
                         try:
@@ -244,14 +201,6 @@ def _listen_thread(
                 continue
             handed_over = False
             recent.append(frame)
-            if detector is None:
-                # Push-to-talk. Nothing scores this frame; `recent` keeps the last 0.4s so that
-                # a press still gets the run-up, exactly as a wake word did.
-                continue
-            det = detector.feed(frame)
-            if det is not None:
-                LOG.info("wake: %s (%.3f)", det.model, det.score)
-                on_detect(det)
     except Exception:
         LOG.exception("microphone stopped")
         # `stop`, not `closing`: this ends the threads that read audio and nothing else. The
@@ -268,7 +217,7 @@ def _turn_thread(turn, jobs: "queue.Queue[object | None]", on_finished) -> None:
     """Run one full turn per job: capture, transcribe, route, answer.
 
     `None` is the shutdown signal. The queue holds one item — if a turn is already running,
-    a second wake word has nothing sensible to start, and dropping it is honest where
+    a second press has nothing sensible to start, and dropping it is honest where
     stacking would queue up answers to questions nobody asked.
 
     Off the event loop and off the microphone thread because every stage of it blocks:
@@ -335,7 +284,7 @@ def _speech_thread(
 
 
 async def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="wake word -> Mr Odd Ball's face")
+    ap = argparse.ArgumentParser(description="microphone button -> Mr Odd Ball's voice and face")
     ap.add_argument("--config", default=None, help="path to oddball.toml")
     ap.add_argument("--host", default=None,
                     help="override hud.host. Use 0.0.0.0 to let another machine on the LAN "
@@ -347,36 +296,23 @@ async def main(argv: list[str] | None = None) -> int:
                     help="do not bind the file-upload endpoint. The paperclip in the chat "
                          "panel stops working; everything else is unaffected.")
     ap.add_argument("--device", default=None,
-                    help="input device index or name substring, overriding wake.device. "
-                         "Indices come from `python audio/wake.py --list-devices` and are NOT "
+                    help="input device index or name substring, overriding mic.device. "
+                         "Indices come from `python audio/mic.py` and are NOT "
                          "stable across reboots, so prefer a name substring for anything lasting.")
     ap.add_argument("--simulate", type=float, metavar="SECONDS", default=None,
-                    help="fire a fake wake every SECONDS. Exercises the whole chain except the "
-                         "microphone, so the face can be watched with no audio hardware at all "
-                         "— and later, on the Pi, without shouting at it.")
+                    help="play the start-of-turn animation every SECONDS without opening the "
+                         "microphone, so the face can be watched with no audio hardware.")
     ap.add_argument("--say", metavar="TEXT", default=None,
                     help="say TEXT once, with the rig link live, then exit. The lip-sync demo, "
                          "and the first thing to try on a new box.")
     ap.add_argument("--no-speech", action="store_true",
-                    help="step 3 behaviour: wake his face but give him no voice")
+                    help="serve his face but give him no voice")
     ap.add_argument("--no-stt", action="store_true",
-                    help="step 4 behaviour: he greets you on every wake but does not listen "
-                         "to the answer. Skips loading whisper, so it starts instantly.")
-    ap.add_argument("--no-brain", action="store_true",
-                    help="Phase 1 behaviour: skip Tiers 1 and 3 entirely, so an unhandled "
-                         "question gets the reflex tier's fallback line. Starts in seconds "
-                         "and needs no GGUF — the fastest way to tell a model problem from a "
-                         "pipeline problem.")
-    ap.add_argument("--wake-word", action="store_true",
-                    help="score every frame for the wake word, as he did before 2026-09-23. "
-                         "OFF by default: a turn now starts when the microphone button in the "
-                         "chat panel is pressed. The detector is kept behind a flag rather than "
-                         "deleted because it is the only way to A/B a retrained model — see "
-                         "tools/verify_wake.py and media/scripts/compare_wake_models.py.")
+                    help="no transcription, so no spoken turns. Skips loading whisper, so it "
+                         "starts instantly.")
     ap.add_argument("--no-gate", action="store_true",
                     help="leave the microphone open while he speaks. Only useful for measuring "
-                         "what the gate is worth — without it he can hear himself, and any "
-                         "greeting containing his name would put him in a loop.")
+                         "what the gate is worth — without it he can hear himself.")
     ap.add_argument("--save-captures", metavar="DIR", default=None,
                     help="write every captured utterance to DIR as a 16kHz WAV, named after "
                          "what it was transcribed as. A wrong transcript alone cannot tell you "
@@ -410,8 +346,8 @@ async def main(argv: list[str] | None = None) -> int:
             LOG.warning("could not open the log file %s: %s", args.log, exc)
 
     cfg = load_config(args.config) if args.config else load_config()
-    wake_cfg, speech_cfg, hud_cfg = cfg["wake"], cfg["speech"], cfg["hud"]
-    rest = wake_cfg["resting_state"]
+    mic_cfg, speech_cfg, hud_cfg = cfg["mic"], cfg["speech"], cfg["hud"]
+    rest = mic_cfg["resting_state"]
 
     bridge = HudBridge(args.host or hud_cfg["host"], hud_cfg["port"], rest)
     server = await bridge.start()
@@ -475,7 +411,7 @@ async def main(argv: list[str] | None = None) -> int:
     # Conversation mode. Monotonic deadline; 0 means no conversation is open. Written by the
     # turn thread and read by the event loop, which is safe for a plain float — every write is
     # a whole assignment and neither side needs a consistent pair of values.
-    conversation_s = wake_cfg["conversation_s"]
+    conversation_s = mic_cfg["conversation_s"]
     conversation_until = 0.0
 
     # The quiz's pacing knobs. `[quiz]` is an OPTIONAL section — a config written before
@@ -483,22 +419,12 @@ async def main(argv: list[str] | None = None) -> int:
     # behaviour exactly. See orchestrator/settings._OPTIONAL.
     quiz_cfg = cfg.get("quiz", {})
 
-    # The score of the wake that opened the turn now running, and whether it cleared
-    # `greet_threshold`. Written by the audio thread in `on_detect`, read by the turn thread
-    # through `should_greet`. A plain list for the same reason `conversation_until` is a plain
-    # float: every write is a whole assignment and neither side needs a consistent pair.
-    #
-    # Starts True, so the very first turn of a session — and every turn in `--simulate`, which
-    # never calls `on_detect` with a real Detection — behaves exactly as it always did.
-    last_wake_greetable = [True]
-    greet_threshold = float(wake_cfg.get("greet_threshold", 0.0))
-
     def rearm() -> None:
         """Start (or restart) the drift back to rest. Event-loop thread only."""
         nonlocal idle_handle
         if idle_handle is not None:
-            idle_handle.cancel()              # a second wake extends the window, not stacks it
-        delay = wake_cfg["listen_s"]
+            idle_handle.cancel()              # a second press extends the window, not stacks it
+        delay = mic_cfg["listen_s"]
         # While a conversation is open his FACE has to stay awake too, or the visible state
         # and the actual state disagree — he would look asleep while still recording, which is
         # the single most misleading thing this rig can do. D41's argument is that his face
@@ -538,8 +464,7 @@ async def main(argv: list[str] | None = None) -> int:
 
     # ---- his ears: capture, transcription and the reflex tier (step 5, Phase 1)
     #
-    # `in_turn` switches the microphone thread from scoring the wake word to handing frames
-    # to the turn. `frames_q` holds 200 of them — 16s, well past listen.max_s.
+    # `in_turn` switches the microphone thread from dropping frames to handing them to the turn. `frames_q` holds 200 of them — 16s, well past listen.max_s.
     in_turn = threading.Event()
     # Set only while `Turn._capture` is actually reading. `in_turn` says a turn is running;
     # this says he is listening, and they are different for most of a turn's wall clock.
@@ -547,11 +472,10 @@ async def main(argv: list[str] | None = None) -> int:
     frames_q: queue.Queue[np.ndarray] = queue.Queue(maxsize=200)
     turn_jobs: queue.Queue[object | None] = queue.Queue(maxsize=1)
     turn_thread = None
-    detector: WakeDetector | None = None
 
     # A turn needs a real microphone: it has to hear the question. Without one, --simulate and
     # --no-mic would set `in_turn` and then block forever on a frame that never arrives, which
-    # would look like him freezing on the wake word rather than like a mode that cannot apply.
+    # would look like him freezing rather than like a mode that cannot apply.
     full_turn = (speaker is not None and not args.no_stt and args.say is None
                  and not args.no_mic and not args.simulate)
     # ---- his brain: the EE Copilot engine
@@ -606,7 +530,7 @@ async def main(argv: list[str] | None = None) -> int:
     #
     # Nine of those seconds were this, on a turn whose answer was a canned dismissal.
     #
-    # **A daemon thread, and it must not join anything.** The wake word has to come up whether
+    # **A daemon thread, and it must not join anything.** The microphone has to come up whether
     # or not this finishes, and it competes for nothing that matters — the model is not needed
     # until LB asks a corpus question, which is seconds away at the very best. `warm()` never
     # raises, so a machine that cannot load it starts exactly as it did before.
@@ -669,12 +593,8 @@ async def main(argv: list[str] | None = None) -> int:
             # deploy that has not picked up the new key behaves exactly as it did before
             # rather than failing to start.
             dictation_max_s=float(listen_cfg.get("dictation_max_s", 0.0)),
-            wake_tail_s=float(listen_cfg.get("wake_tail_s", 0.0)),
             quiz_wait_s=float(listen_cfg.get("quiz_wait_s", 0.0)),
             quiz_max_s=float(listen_cfg.get("quiz_max_s", 0.0)),
-            # Read at the moment the turn asks, not captured when the Turn was built — the
-            # answer belongs to the wake that opened THIS turn.
-            should_greet=lambda: last_wake_greetable[0],
         )
 
         def turn_finished(result=None) -> None:
@@ -692,10 +612,8 @@ async def main(argv: list[str] | None = None) -> int:
             **Answered something** — the window is pushed out, so a conversation lasts as long
             as it lasts rather than expiring mid-thought.
 
-            **Heard nothing** — the window is NOT extended. This is the guard that matters: a
-            false wake captures silence, and without this rule one of them would hold the
-            microphone open indefinitely by re-triggering itself. D44 is the whole reason to
-            be careful here.
+            **Heard nothing** — the window is NOT extended, or a silent room would hold the
+            microphone open indefinitely.
             """
             nonlocal conversation_until
 
@@ -705,10 +623,7 @@ async def main(argv: list[str] | None = None) -> int:
 
             # **A quiz question being worked on is not a conversation that has run out.**
             #
-            # The rule above — heard nothing, so do not extend — exists because a false wake
-            # captures silence and would otherwise hold the microphone open by re-triggering
-            # itself. A quiz session cannot be opened by a false wake: it is entered by an
-            # utterance that was heard, found credible, routed and answered with a question.
+            # Working out an answer is silent too, so a quiz gets its own bounded exception.
             # `Engine.quiz_heard_nothing` owns the exception and its own bound; when it has
             # counted enough silent turns it closes the session and returns False, and this
             # falls straight back to the ordinary behaviour.
@@ -725,7 +640,7 @@ async def main(argv: list[str] | None = None) -> int:
                 conversation_until = now + conversation_s
 
             # Stale audio must never open the next exchange, whether that exchange comes from
-            # a wake word or from the conversation staying open.
+            # a press or from the conversation staying open.
             while True:
                 try:
                     frames_q.get_nowait()
@@ -733,10 +648,8 @@ async def main(argv: list[str] | None = None) -> int:
                     break
 
             if not dismissed and conversation_until > now:
-                # Straight into the next exchange, no wake word. `in_turn` stays SET, so there
-                # is never a window where the wake detector is fed conversation audio and
-                # could fire on it.
-                LOG.info("conversation open for %.1fs more — listening without the wake word",
+                # Straight into the next exchange, no press. `in_turn` stays SET throughout.
+                LOG.info("conversation open for %.1fs more — listening without a press",
                          conversation_until - now)
                 bridge.set_state("listening")
                 loop.call_soon_threadsafe(rearm)
@@ -750,8 +663,6 @@ async def main(argv: list[str] | None = None) -> int:
                 LOG.info("dismissed — going back to sleep")
             conversation_until = 0.0
             in_turn.clear()
-            if detector is not None:
-                detector.reset()              # it heard nothing during the turn; do not guess
             bridge.set_state(rest)
 
         turn_thread = threading.Thread(
@@ -763,41 +674,13 @@ async def main(argv: list[str] | None = None) -> int:
         def start_listening(why: str) -> bool:
             """Open the microphone for one turn. Returns whether a turn actually started.
 
-            **The button's half of `on_detect`, and deliberately the same two lines in the same
-            order**: queue the job FIRST, then claim the microphone. Reversed, a press that
-            arrives while a turn is already queued would set `in_turn` for a turn that is never
-            going to run — and `in_turn` is what tells the microphone thread to stop feeding the
-            wake detector and start feeding a turn. Nothing would clear it, because nothing
-            finished, and he would sit with the microphone claimed by a turn that does not exist.
-
             Called from the typed channel's thread, which is why every rig call here is one of
-            the threadsafe wrappers. `startle` before `listening` for the same reason
-            `on_detect` does it: the face reacting on the same beat as the click is what makes
-            the wait that follows read as a pause for breath.
+            the threadsafe wrappers. `startle` comes before `listening` so the face reacts on
+            the same beat as the click.
 
-            ## `in_turn` is the mutex; `turn_jobs` is only the handoff
-
-            `on_detect` queues the job and THEN sets `in_turn`, which was safe while it was the
-            only producer: the microphone thread stops feeding the detector the moment `in_turn`
-            is set, so a second wake could not arrive. This is a SECOND producer on a different
-            thread, and with `--wake-word` the two interleave —
-
-                typed thread   turn_jobs.put_nowait()   the queue now holds 1
-                turn thread    jobs.get()               empty again; turn 1 starts
-                mic thread     `in_turn` still CLEAR, so it is still scoring. A wake fires.
-                mic thread     turn_jobs.put_nowait()   SUCCEEDS. Two turns queued, one running.
-
-            The second turn then runs after `turn_finished` has cleared `in_turn`, so
-            `_listen_thread` never hands it a frame and `next_frame()` blocks until shutdown —
-            `capturing` set, the rig stuck on `listening`, the talk button green and pulsing,
-            and nothing recorded for the rest of the session.
-
-            `turn_jobs` cannot be the guard, because `_turn_thread` dequeues BEFORE it runs the
-            turn: the queue is empty for the whole of one. `in_turn` is SET for the whole of
-            one, which is the property wanted. Claiming it first shrinks the window to the
-            single 80ms frame before the microphone thread next looks, and inside even that
-            window `on_detect`'s own `queue.Full` branch catches the collision and drops the
-            wake instead of queueing behind it.
+            **`in_turn` is the mutex; `turn_jobs` is only the handoff.** `_turn_thread` dequeues
+            BEFORE it runs a turn, so the queue is empty for the whole of one and cannot say
+            whether a turn is running. `in_turn` can, so it is claimed first.
             """
             if in_turn.is_set():
                 LOG.info("a turn already owns the microphone — ignoring %s", why)
@@ -823,11 +706,8 @@ async def main(argv: list[str] | None = None) -> int:
         # queue and nothing drained it outside a permission gate, so typing into the panel did
         # exactly nothing. LB typed two lines into it and watched them vanish.
         #
-        # It matters more than a convenience. Measured on the Pi 2026-08-19, his wake
-        # utterances peaked 0.17-0.28 against a 0.76 threshold and mostly did not fire, and the
-        # transcripts that did get through were nonsense. Typing is the channel that works when
-        # the microphone does not, so it has to be able to do everything the voice can —
-        # including the two things that are not questions: waking him, and sending him to bed.
+        # Typing is the channel that works when the microphone does not, so it has to be able to
+        # do everything the voice can, including waking him and sending him to bed.
         def _typed_thread() -> None:
             from orchestrator.instant import is_sleep, is_wake      # noqa: PLC0415
 
@@ -909,7 +789,7 @@ async def main(argv: list[str] | None = None) -> int:
                     # room tone and spend a metered call on it.
                     ran_a_turn = False
                     for i, msg in enumerate(messages):
-                        # Re-checked per message, not only per batch: the wake word can fire
+                        # Re-checked per message, not only per batch: a turn can start
                         # between two messages of one drain, and the rest of the batch then
                         # belongs to that turn.
                         if in_turn.is_set():
@@ -955,8 +835,6 @@ async def main(argv: list[str] | None = None) -> int:
                             LOG.info("typed dismissal: %r", text)
                             bridge.say_line("you", text)
                             conversation_until = 0.0
-                            if detector is not None:
-                                detector.reset()
                             bridge.set_state(rest)
                             continue
 
@@ -983,65 +861,6 @@ async def main(argv: list[str] | None = None) -> int:
 
         threading.Thread(target=_typed_thread, name="typed", daemon=True).start()
 
-    def on_detect(det) -> None:
-        """Called from the audio thread."""
-        # Startle first and unconditionally: whatever follows takes a moment, and a face that
-        # reacts instantly is what makes that read as a pause for breath rather than a lag.
-        #
-        # **The face is never gated on the score, and that is deliberate.** `rearm` puts it
-        # plainly — "his face IS the interface, so it has to be telling the truth about the
-        # microphone." The microphone really is open here. Showing `sleeping` over an open mic
-        # to hide a false wake would be the single most misleading thing this rig could do.
-        # Only the VOICE waits for a reason; see `greet_threshold`.
-        bridge.play_gesture("startle")
-        bridge.set_state("listening")
-
-        # Does this wake deserve to be spoken to if nothing follows it? Recorded here because
-        # this is the only place the score exists — `Turn` has no business knowing what one is.
-        #
-        # 0 disables the rule and greets unconditionally, which is the behaviour up to
-        # 2026-09-06. `det` may be a stand-in from `--simulate`, which has no score at all; a
-        # wake nobody can score is treated as greetable, because refusing to speak on a
-        # diagnostic path would look exactly like the diagnostic being broken.
-        score = getattr(det, "score", None)
-        last_wake_greetable[0] = (
-            True if (not greet_threshold or score is None) else float(score) >= greet_threshold)
-        if not last_wake_greetable[0]:
-            LOG.info("wake scored %.3f, under the %.2f needed to speak first — "
-                     "listening without greeting", float(score), greet_threshold)
-
-        # **The wake word said while a quiz is open is LB reaching for the exit.**
-        #
-        # `Engine.leave_quiz` has existed since 2026-08-19, documents itself as "the way out
-        # that does not depend on being heard correctly", and was called from NOWHERE in the
-        # repo until now — so the only exit from the quiz lock was a phrase `base.en` had to
-        # transcribe correctly first, which is exactly the failure it was written to prevent.
-        #
-        # Guarded, because `Engine` is optional on the step-3/4 paths below.
-        try:
-            if engine is not None and getattr(engine, "mode", "") == "quiz":
-                LOG.info("wake word during a quiz — leaving quiz mode")
-                engine.leave_quiz()
-        except Exception:                                             # noqa: BLE001
-            LOG.exception("could not leave quiz mode on a wake")
-
-        if full_turn:
-            try:
-                turn_jobs.put_nowait(object())
-            except queue.Full:
-                LOG.debug("a turn is already running — ignoring this wake")
-                return
-            in_turn.set()                     # the mic thread now feeds the turn, not the wake
-            return
-
-        # Step 3/4 behaviour: no ears, so fall back to the timer and the unconditional greeting.
-        loop.call_soon_threadsafe(rearm)
-        if speaker is not None:
-            try:
-                jobs.put_nowait(random.choice(speech_cfg["greeting"]))
-            except queue.Full:
-                LOG.debug("already speaking — dropping this greeting")
-
     thread = None
     if args.say is not None:
         if speaker is None:
@@ -1061,41 +880,21 @@ async def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.simulate:
-        LOG.info("--simulate: firing a fake wake every %.1fs, microphone not opened",
+        LOG.info("--simulate: startling him every %.1fs, microphone not opened",
                  args.simulate)
 
-        async def fake_wakes() -> None:
+        async def fake_presses() -> None:
             while True:
                 await asyncio.sleep(args.simulate)
-                LOG.info("wake: simulated")
-                on_detect(Detection(model="simulated", score=1.0, at_s=0.0))
+                bridge.play_gesture("startle")
+                bridge.set_state("listening")
+                rearm()
 
-        asyncio.create_task(fake_wakes())
+        asyncio.create_task(fake_presses())
     elif args.no_mic:
         LOG.info("--no-mic: serving the rig only, nothing is listening")
     else:
-        # **No detector unless `--wake-word` asks for one, and that is the point of Stage 26.**
-        #
-        # The wake word was the weakest link in this project for six weeks. `[wake] threshold`
-        # in config carries four superseded arguments — 0.30, 0.50, 0.76, 0.53 — and after the
-        # 2026-09-09 retrain at 0.20 the measurement said the lever had stopped working: the
-        # room collapsed to 0.0342, and the calls that still miss are **not separable by score**.
-        # There is no threshold left to choose.
-        #
-        # A button fires when it is pressed. `_typed_thread` turns `{"type":"talk"}` from the
-        # chat panel into exactly the two lines `on_detect` uses, so there is one way into a
-        # turn and not two.
-        if args.wake_word:
-            detector = WakeDetector(                    # noqa: F841 — closed over by turn_finished
-                model=build_model(wake_cfg["model"], wake_cfg["framework"]),
-                threshold=wake_cfg["threshold"],
-                refractory_s=wake_cfg["refractory_s"],
-            )
-            # Flush the model when the mic reopens: its rolling buffer still holds the tail of
-            # his own sentence, which would otherwise score after the gate had already shut
-            # for it.
-            gate.on_open = detector.reset
-        device = args.device if args.device is not None else wake_cfg["device"]
+        device = args.device if args.device is not None else mic_cfg["device"]
         if device not in ("", None):
             try:
                 device = int(device)
@@ -1123,41 +922,29 @@ async def main(argv: list[str] | None = None) -> int:
 
         thread = threading.Thread(
             target=_listen_thread,
-            args=(detector, device, on_detect, stop, None if args.no_gate else gate,
+            args=(device, stop, None if args.no_gate else gate,
                   in_turn if full_turn else None, frames_q if full_turn else None, mic_lost,
                   capturing if full_turn else None),
             name="mic",
             daemon=True,
         )
         thread.start()
-        if detector is not None:
-            LOG.info("say the wake word — %r at threshold %s",
-                     wake_cfg["model"], wake_cfg["threshold"])
-            if full_turn:
-                LOG.info("...then just keep talking. He only greets you if you go quiet.")
-        elif full_turn:
+        if full_turn:
             LOG.info("press the microphone button in the chat panel to talk to him. Nothing "
-                     "is scoring the room — frames are read and dropped until you do.")
+                     "is recorded until you do.")
         else:
             LOG.info("the microphone is open but no turn can start on this configuration "
-                     "(--no-stt/--no-speech); nothing is listening for a wake word either.")
+                     "(--no-stt/--no-speech).")
 
     LOG.info("open hud/face-preview.html to watch him. ctrl-c to stop.")
 
-    # SIGTERM has to reach the `finally` below, or llama-server is orphaned: it is a child
-    # process holding 1.5GB and port 8080, and Python does not run cleanup handlers for a
-    # signal it was never told about. Measured on the Pi 2026-08-13 — `pkill -f run_wake`
-    # left a server running, and the next start silently attached to it.
-    #
-    # ctrl-c already worked (SIGINT becomes KeyboardInterrupt); this is for `pkill`, systemd,
-    # and anything else that stops a service the normal way.
+    # ctrl-c raises KeyboardInterrupt; SIGTERM needs a handler or the `finally` never runs.
     shutdown = asyncio.Event()
     try:
         for sig in (signal.SIGTERM, signal.SIGINT):
             loop.add_signal_handler(sig, shutdown.set)
     except NotImplementedError:
-        # Windows has no add_signal_handler. ctrl-c still raises KeyboardInterrupt there, and
-        # the Pi is where the child process actually matters.
+        # Windows has no add_signal_handler. ctrl-c still raises KeyboardInterrupt.
         pass
 
     try:
@@ -1188,8 +975,6 @@ async def main(argv: list[str] | None = None) -> int:
             worker.join(timeout=2.0)
         if thread is not None:
             thread.join(timeout=1.0)
-        # Nothing to tear down where Tier 1 used to be: the engine owns no child process, only
-        # network calls. The llama-server shutdown that lived here went with it.
         LOG.info("stopped.")
     return 0
 

@@ -153,8 +153,7 @@ async def run() -> None:
 
     # Quiz mode's escape hatch, and it has to be a BUTTON. `Engine.leave_quiz` has two callers,
     # and Stage 26 removed the reach of both: `quiz_heard_nothing`'s silent-turn counter needs a
-    # turn to re-arm itself (`conversation_s` is now 0) and `on_detect` needs the wake word (now
-    # off). A chip that only NAMES the exit phrase leaves quiz mode with one exit, and that exit
+    # turn to re-arm itself (`conversation_s` is now 0) and the wake word is gone. A chip that only NAMES the exit phrase leaves quiz mode with one exit, and that exit
     # a phrase `base.en` has to transcribe correctly — which is what `leave_quiz`'s own docstring
     # calls the trap it exists to prevent.
     check('<button id="chatMode"' in rig,
@@ -217,9 +216,9 @@ async def run() -> None:
 
     # `in_turn`, not `turn_jobs`, is what says a turn is running. `_turn_thread` dequeues BEFORE
     # it runs, so the queue is empty for the whole of a turn and its maxsize cannot serialise
-    # anything. With `--wake-word` there are two producers, and queueing before claiming let
-    # both succeed — the second turn then ran with `in_turn` clear, blocked forever on a frame
-    # that would never come, and left the rig stuck on `listening` for the session.
+    # anything. Queueing before claiming would let two presses both succeed, and the second turn
+    # then runs with `in_turn` clear, blocked forever on a frame
+    # that never comes.
     start_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
                      and n.name == "start_listening"), None)
     check(start_fn is not None, "run_voice.py has a start_listening to reason about")
@@ -232,7 +231,7 @@ async def run() -> None:
         check(bool(sets) and bool(puts) and min(sets) < min(puts),
               "start_listening claims in_turn BEFORE it queues the job",
               f"in_turn.set() at {sets}, put_nowait at {puts} — queueing first leaves a window "
-              f"in which the wake detector is still being fed and can queue a second turn")
+              f"in which a second turn can be queued")
         check(any(isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
                   and n.func.attr == "clear" and isinstance(n.func.value, ast.Name)
                   and n.func.value.id == "in_turn" for n in ast.walk(start_fn)),

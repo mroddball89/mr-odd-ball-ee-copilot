@@ -5,8 +5,8 @@ Purpose: Load and validate config/oddball.toml.
 Author:  LB
 Date:    2026-08-10
 
-Validation is strict and happens at load. A wake threshold of 5 instead of 0.5 would
-otherwise present as "he never wakes up", which is a much worse hour than an error message.
+Validation is strict and happens at load. A VAD threshold of 5 instead of 0.5 would
+otherwise present as "he never hears me", which is a much worse hour than an error message.
 """
 
 from __future__ import annotations
@@ -20,10 +20,7 @@ DEFAULT_CONFIG = REPO_ROOT / "config" / "oddball.toml"
 
 # key -> (type, validator, message)
 _SCHEMA: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
-    "wake": [
-        ("model",         str,          lambda v: bool(v),            "must be a non-empty name or path"),
-        ("threshold",     (int, float), lambda v: 0 < v <= 1,         "must be in (0, 1]"),
-        ("refractory_s",  (int, float), lambda v: v >= 0,             "must be >= 0"),
+    "mic": [
         ("listen_s",      (int, float), lambda v: v > 0,              "must be > 0"),
         # 0 is legal and means OFF — every turn ends by going straight back to sleep, which is
         # the behaviour before conversation mode existed. The upper bound is not tidiness: a
@@ -32,7 +29,6 @@ _SCHEMA: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
         ("conversation_s", (int, float), lambda v: 0 <= v <= 300,     "must be in [0, 300] seconds"),
         ("resting_state", str,          lambda v: bool(v),            "must be a state name"),
         ("device",        str,          lambda v: True,               ""),
-        ("framework",     str,          lambda v: v in ("onnx", "tflite"), "must be onnx or tflite"),
     ],
     "listen": [
         ("threshold",  (int, float), lambda v: 0 < v <= 1,   "must be in (0, 1]"),
@@ -80,34 +76,16 @@ _SCHEMA: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
 
 # Keys that are VALIDATED IF PRESENT, and simply absent-means-default if not.
 #
-# `dictation_max_s` and `wake_tail_s` were left out of `_SCHEMA` ENTIRELY, and that was
-# deliberate rather than an oversight: every key in `_SCHEMA` is REQUIRED — `load_config` raises
-# `KeyError` when one is missing — so listing them there would stop an older config file from
-# starting at all. `engine/run_voice.py` states the intent where it reads them: *"a deploy that
-# has not picked up the new key behaves exactly as it did before rather than failing to start."*
-#
-# The cost of that was silence, and it is the exact failure this module's header exists to
-# prevent. `wake_tail_s = 25`, typed for `0.25`, passes today. It would deafen him to the first
-# twenty-five seconds of every capture that follows a wake word, and present as "he never hears
-# me" — a much worse hour than an error message.
-#
-# So: a second tier. Absent is fine and means the default the caller already passes to `.get`.
-# Present and out of range is an error at load, like everything else.
+# Every key in `_SCHEMA` is REQUIRED, so newer knobs live here instead: an older config file
+# still starts, and a value that is present but out of range is still an error at load.
 _OPTIONAL: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
     "listen": [
         # 0 means off — the cap is left alone. 300 is five minutes of continuous unbroken
         # speech, already absurd for one note, and it catches a value typed in minutes.
         ("dictation_max_s", (int, float), lambda v: 0 <= v <= 300,
          "must be in [0, 300] seconds (0 = off)"),
-        # 0 means off. The wake phrase itself runs about 1.2s; a suppression window longer than
-        # the phrase it exists to swallow is a typo, and past 2.0 it starts eating the question.
-        # `UtteranceRecorder.ignore_start_s` refuses anything at or above PREROLL_S anyway, so
-        # this is the earlier and friendlier of two guards rather than the only one.
-        ("wake_tail_s", (int, float), lambda v: 0 <= v <= 2.0,
-         "must be in [0, 2] seconds (0 = off)"),
         # 0 means off — quiz turns get the ordinary `wait_s`. Above a minute this stops being
-        # thinking time and becomes a microphone held open on a silent room, which is the
-        # complaint `[wake] greet_threshold` exists to answer.
+        # thinking time and becomes a microphone held open on a silent room.
         ("quiz_wait_s", (int, float), lambda v: 0 <= v <= 60,
          "must be in [0, 60] seconds (0 = off)"),
         # 0 means off. Bounded BELOW `dictation_max_s`'s 300 on purpose: dictation raises the
@@ -115,11 +93,6 @@ _OPTIONAL: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
         # the whole session. See the argument in config/oddball.toml.
         ("quiz_max_s", (int, float), lambda v: 0 <= v <= 120,
          "must be in [0, 120] seconds (0 = off)"),
-    ],
-    "wake": [
-        # 0 means "always greet", which is the behaviour before 2026-09-06. 1 would mean he
-        # effectively never greets, which is legal and is how you switch the greeting off.
-        ("greet_threshold", (int, float), lambda v: 0 <= v <= 1, "must be in [0, 1]"),
     ],
     "quiz": [
         ("commit_required", bool, lambda v: True, ""),

@@ -182,14 +182,6 @@ _root = Path(__file__).resolve().parents[1]
 # undeclared dependency. A check that cries wolf about a package that IS declared gets muted,
 # and a muted check is the one that misses the real one next to it.
 #
-# **Then it happened again.** `requirements-training.txt` arrived on 2026-09-08 and this tuple
-# was not updated, so the check went red about torch, torchaudio, soundfile and acoustics —
-# all four declared there, with pins and reasons, and all four imported by
-# `training/oww_compat.py` exactly as intended. Same bug as the rag one, one file later.
-#
-# The split is deliberate and must stay: torch alone is ~2.5 GB and the assistant's RUNTIME
-# needs none of it, so training deps do not belong in requirements.txt. Which means the fix is
-# for this check to read every requirements file, not for the training extras to move.
 # Globbed rather than listed, so the next extra is read the day it is written.
 _reqs = "\n".join(
     path.read_text(encoding="utf-8")
@@ -250,21 +242,8 @@ _IMPORT_TO_DIST = {
 # declared two lines above it. A synonym table is a second copy of the truth; keep it minimal
 # and let the normal rule do the work.
 
-# A local package is any top-level directory this repo can import from, and `__init__.py` is
-# NOT what decides that. `training/` has none, yet `training/train_wake.py:359` does
-#
-#     from training.oww_compat import patch, patch_torch_load, ...
-#
-# which resolves because line 58 puts the repo root on sys.path and Python 3 treats the
-# directory as a namespace package. Requiring `__init__.py` reported `training` — this repo's
-# own code — as an undeclared third-party dependency.
-#
-# Adding an empty `training/__init__.py` would also have silenced it, and was not done:
-# train_wake.py drives openWakeWord through `runpy`, and making the directory a regular
-# package changes how a module inside it resolves when run that way. Adding a file to
-# production code to satisfy a checker is the wrong direction — the checker was wrong.
-#
-# `hud/` and `raw_downloads/` are in the same position and would have tripped this next.
+# A local package is any top-level directory holding Python files. Not "has an __init__.py":
+# `hud/` has none and is still this repo's own code.
 _local = {p.name for p in _root.iterdir()
           if p.is_dir() and not p.name.startswith(".") and any(p.glob("*.py"))}
 _local |= {p.stem for p in _root.glob("*.py")}

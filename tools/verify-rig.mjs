@@ -293,7 +293,7 @@ function bootRig(WebSocketImpl, search = "") {
 }
 
 {
-  // The live link drives the rig from orchestrator/run_wake.py. Boot with a stubbed
+  // The live link drives the rig from engine/run_voice.py. Boot with a stubbed
   // WebSocket and push the exact wire messages the bridge sends, to prove the two ends
   // actually agree — a rename on either side would otherwise fail silently at 3am.
   try {

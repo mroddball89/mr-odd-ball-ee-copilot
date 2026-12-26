@@ -315,7 +315,7 @@ check(vad.frame_sizes and all(FRAME_SAMPLES % fs == 0 for fs in vad.frame_sizes)
       "the VAD is given a chunk size that divides the 1280-sample frame exactly",
       f"frame_size={vad.frame_sizes[0]}, {FRAME_SAMPLES // vad.frame_sizes[0]} chunks per frame")
 
-# --- bad frames are refused, for the same reason WakeDetector refuses them
+# --- bad frames are refused, because a block-size mistake reads as mishearing
 for bad_frame, why in ((np.zeros(999, dtype=np.int16), "wrong length"),
                        (np.zeros(FRAME_SAMPLES, dtype=np.float32), "wrong dtype")):
     try:
@@ -445,8 +445,7 @@ if "--real" in sys.argv:
         # Synthesised speech, NOT LB's voice — this proves the pipeline is wired, not that
         # the model understands him. Real accuracy needs recorded fixtures of him speaking.
         #
-        # Split into enforced and reported, the same way tests/fixtures/wake/known-limits/
-        # is handled: the harness stays green and a real regression still stays visible.
+        # Split into enforced and reported: the harness stays green and a real regression still stays visible.
         # `tiny.en` mishears "Who are you?" as "Hey, where are you?" some of the time — and
         # because Piper is stochastic (a different performance every run) asserting on it
         # made this check flaky rather than strict. It routes to `hello`, which is a graceful
@@ -478,8 +477,7 @@ if "--real" in sys.argv:
         # --- the fixtures: LB's actual voice, not a synthesiser ---
         #
         # Everything above this line is measured on TTS, because for most of this project
-        # there was nothing else. These are real recordings of real commands, and they are to
-        # this harness what tests/fixtures/wake/ is to verify_wake.py.
+        # there was nothing else. These are real recordings of real commands.
         #
         # They assert the INTENT, not the transcript. tiny.en hears "what" as "with" about
         # half the time at this distance, and the router does not care — it matches keywords.

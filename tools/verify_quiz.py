@@ -599,7 +599,7 @@ def _sections(workspace: Path, probe: bool, probe_pacing: bool = False) -> None:
         """A recorder that can be told to wait, like the real one since 2026-09-06."""
 
         def __init__(self):
-            self.wait_s, self.max_s, self.ignore_start_s = 1.5, 15.0, 0.0
+            self.wait_s, self.max_s = 1.5, 15.0
             self.seen = {}
 
         def reset(self):
@@ -623,14 +623,13 @@ def _sections(workspace: Path, probe: bool, probe_pacing: bool = False) -> None:
         def feed(self, _frame):
             return "captured"
 
-    def _turn(recorder, engine, greet=None):
+    def _turn(recorder, engine):
         return Turn(recorder=recorder, transcriber=None, engine=engine, speaker=None,
                     bridge=None, gate=None, frames=lambda: b"f", greeting=["What's up LB?"],
                     gate_tail_s=0.0,
                     # --probe-pacing puts the old behaviour back: no budget at all.
                     quiz_wait_s=0.0 if probe_pacing else 30.0,
-                    quiz_max_s=0.0 if probe_pacing else 45.0,
-                    should_greet=greet)
+                    quiz_max_s=0.0 if probe_pacing else 45.0)
 
     def _quizzing(item=item_short):
         eng = Engine(quiz_commit=True, quiz_idle_turns=4, quiz_nudge_after=3)
@@ -717,15 +716,11 @@ def _sections(workspace: Path, probe: bool, probe_pacing: bool = False) -> None:
           "quiz mode with an EMPTY bank gets no long wait — there is nothing to work out",
           f"waited {rec.seen.get('wait_s')}s")
 
-    # ---- the greeting that must not fire ----------------------------------------------
+    # ---- an ordinary silent press still gets the greeting ------------------------------
     plain = Engine()
-    check(_turn(_Rec(), plain, greet=lambda: True)._silence_line(1) == "What's up LB?",
-          "a wake that scored well is still greeted when nothing follows it")
-    check(_turn(_Rec(), plain, greet=lambda: False)._silence_line(1) is None,
-          "a wake nobody meant is answered with SILENCE — None also skips the second capture",
-          "the whole audible cost of a false wake")
     check(_turn(_Rec(), plain)._silence_line(1) == "What's up LB?",
-          "...and a Turn built without should_greet behaves exactly as it always did")
+          "a press followed by silence is greeted")
+    check(_turn(_Rec(), plain)._silence_line(2) is None, "...but only once")
 
     # ---- the commit phrase ------------------------------------------------------------
     eng = _quizzing()

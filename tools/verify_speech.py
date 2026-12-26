@@ -7,7 +7,7 @@ Date:    2026-08-11
 
     venv\\Scripts\\python.exe tools/verify_speech.py
 
-Companion to tools/verify_wake.py and tools/verify-rig.mjs, same contract: exit 0 = all
+Companion to tools/verify-rig.mjs, same contract: exit 0 = all
 passed, non-zero = something is wrong, and every claim is measured rather than asserted.
 
 Nothing here opens an audio device. `Speaker` takes its sink as an argument and `MicGate`
@@ -43,7 +43,6 @@ from audio.say import (                                                 # noqa: 
     resolve_voice,
     speakable,
 )
-from audio.wake import FRAME_SAMPLES, SAMPLE_RATE_HZ, WakeDetector, build_model  # noqa: E402
 from orchestrator.hud_bridge import HudBridge                           # noqa: E402
 from orchestrator.settings import load_config                           # noqa: E402
 
@@ -98,7 +97,7 @@ except Exception as exc:  # noqa: BLE001
 if cfg:
     # Break exactly one value in a COPY OF THE REAL CONFIG. A hand-written stub would be
     # missing every other key and fail on the first of those instead, reporting a pass while
-    # testing nothing — the mistake tools/verify_wake.py made and now guards against.
+    # testing nothing — a mistake an earlier harness made.
     real = (REPO_ROOT / "config" / "oddball.toml").read_text(encoding="utf-8")
     for original, broken, key in (
         ("volume = 0.8", "volume = 8.0", "volume"),
@@ -469,10 +468,10 @@ check(shut_while_speaking and shut_at_end and shut_before_tail and shut_within_t
       f"closed through 2.00s of speech + 0.34s of tail, open at 0.36s "
       f"({gate.blocked_frames} frames discarded)")
 
-# Fires once, on the transition — not on every frame after it, which would reset the model
-# continuously and stop him ever hearing a complete phrase.
+# Fires once, on the transition — not on every frame after it, which would run the
+# callback continuously.
 gate.is_open(), gate.is_open(), gate.is_open()
-check(opens["n"] == 1, "reopening resets the detector exactly once",
+check(opens["n"] == 1, "reopening fires on_open exactly once",
       f"on_open fired {opens['n']} time(s) across a closure and four is_open() calls")
 
 clock2 = FakeClock()
@@ -491,58 +490,6 @@ try:
     check(False, "a negative tail is refused", "it was accepted")
 except ValueError as exc:
     check(True, "a negative tail is refused", str(exc))
-
-
-# ============================================================ 6. he must not wake himself
-
-section("self-wake")
-
-
-def to_wake_rate(audio: np.ndarray, rate: int) -> np.ndarray:
-    """Resample float audio to the wake model's 16kHz int16, as the microphone would hear it."""
-    from scipy.signal import resample_poly
-    from math import gcd
-
-    if rate != SAMPLE_RATE_HZ:
-        g = gcd(SAMPLE_RATE_HZ, rate)
-        audio = resample_poly(audio, SAMPLE_RATE_HZ // g, rate // g)
-    return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
-
-
-if synth is not None and cfg:
-    try:
-        detector = WakeDetector(
-            model=build_model(cfg["wake"]["model"], cfg["wake"]["framework"]),
-            threshold=cfg["wake"]["threshold"],
-            refractory_s=0.0,
-        )
-        # TAKES, not one. Piper is a VITS model with a stochastic duration predictor, so the
-        # same line comes out with different timing every run — 2.08s, 2.16s and 2.19s were
-        # measured for this greeting within a minute. One take scoring low proves that take
-        # was safe, not that the line is.
-        TAKES = 3
-        worst, fired = 0.0, []
-        for line in speech["greeting"]:
-            for _ in range(TAKES):
-                audio, rate = synth(line)
-                pcm = to_wake_rate(audio, rate)
-                detector.reset()
-                peak = 0.0
-                for i in range(0, len(pcm) - FRAME_SAMPLES + 1, FRAME_SAMPLES):
-                    det = detector.feed(pcm[i:i + FRAME_SAMPLES])
-                    peak = max(peak, detector.last_score)
-                    if det:
-                        fired.append(line)
-                worst = max(worst, peak)
-        # This is the check the whole gate exists for. A greeting containing his wake phrase
-        # would loop: he answers, hears himself, answers again. The gate stops it in practice,
-        # but a line that scores at all is a line waiting for the tail to be tuned too short.
-        check(not fired, "nothing he says wakes him up",
-              f"{len(speech['greeting'])} line(s) x {TAKES} takes, worst score {worst:.4f} "
-              f"against threshold {cfg['wake']['threshold']}"
-              + (f" — FIRED on {fired}" if fired else ""))
-    except Exception as exc:  # noqa: BLE001
-        check(False, "nothing he says wakes him up", f"{type(exc).__name__}: {exc}")
 
 
 # ============================================================ 7. the rig link

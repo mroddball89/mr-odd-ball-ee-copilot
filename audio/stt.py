@@ -5,7 +5,7 @@ Purpose: Speech to text — turn a captured utterance into a string.
 Author:  LB
 Date:    2026-08-12
 
-Library first, CLI second, like audio/wake.py and audio/say.py. `Transcriber` takes its model
+Library first, CLI second, like audio/say.py. `Transcriber` takes its model
 as an argument, so tools/verify_stt.py drives the wiring with a stub and no 75MB download.
 
     python audio/stt.py clip.wav            # transcribe a 16kHz mono WAV

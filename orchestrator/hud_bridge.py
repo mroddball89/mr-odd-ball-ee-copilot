@@ -150,7 +150,7 @@ class HudBridge:
         # than sitting on its default until the next event happens to fire.
         #
         # Defaults to `sleeping`, and takes the caller's resting state so it cannot disagree
-        # with `wake.resting_state`. It was hardcoded to `idle`, which meant a rig connecting
+        # with `mic.resting_state`. It was hardcoded to `idle`, which meant a rig connecting
         # before the orchestrator's first broadcast was told he was awake — so he woke up on
         # connect and then had nothing left to do when the wake word actually fired.
         self._last_state = {"type": "state", "value": resting_state}

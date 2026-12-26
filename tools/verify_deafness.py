@@ -74,28 +74,11 @@ import engine.run_voice as rv                                        # noqa: E40
 FRAME = np.zeros(1280, dtype=np.int16)
 
 
-class Detector:
-    """Scores nothing and never wakes. Records how many frames it was offered."""
-
-    def __init__(self) -> None:
-        self.fed = 0
-
-    def feed(self, frame):
-        self.fed += 1
-        return None
-
-
 def drive(n_frames: int, *, in_turn_set: bool, capturing_set: bool,
-          maxsize: int = 200, use_detector: bool = True) -> tuple[queue.Queue, Detector]:
-    """Run the real `_listen_thread` over `n_frames` canned frames and hand back what it did.
-
-    `use_detector=False` is the SHIPPING configuration since 2026-09-23: push-to-talk, no wake
-    word, `_listen_thread(detector=None)`. The stand-in is still constructed and returned in
-    that mode so the caller can assert it was never touched — a detector that saw nothing
-    because it was never handed over is the claim, and it needs an object to be false about.
-    """
+          maxsize: int = 200) -> tuple[queue.Queue, int]:
+    """Run the real `_listen_thread` over canned frames. Returns the queue and frames pulled."""
     frames_q: queue.Queue = queue.Queue(maxsize=maxsize)
-    detector = Detector()
+    pulled = [0]
     in_turn, capturing, stop = threading.Event(), threading.Event(), threading.Event()
     if in_turn_set:
         in_turn.set()
@@ -103,14 +86,18 @@ def drive(n_frames: int, *, in_turn_set: bool, capturing_set: bool,
         capturing.set()
 
     real = rv.mic_frames
-    rv.mic_frames = lambda device: (FRAME for _ in range(n_frames))
+
+    def frames(_device):
+        for _ in range(n_frames):
+            pulled[0] += 1
+            yield FRAME
+
+    rv.mic_frames = frames
     try:
-        rv._listen_thread(detector if use_detector else None,
-                          "fake", lambda det: None, stop,
-                          None, in_turn, frames_q, None, capturing)
+        rv._listen_thread("fake", stop, None, in_turn, frames_q, None, capturing)
     finally:
         rv.mic_frames = real
-    return frames_q, detector
+    return frames_q, pulled[0]
 
 
 # =========================================================================================
@@ -120,35 +107,22 @@ section("1. thinking or speaking — the queue stays EMPTY")
 # The turn is running but not listening. Every frame here is audio of LB waiting, and none of
 # it is his next sentence.
 
-frames_q, detector = drive(500, in_turn_set=True, capturing_set=False)
+frames_q, _ = drive(500, in_turn_set=True, capturing_set=False)
 check(frames_q.qsize() == 0,
       "500 frames arrive while the turn is thinking and NONE is queued",
       "" if frames_q.qsize() == 0 else
       f"{frames_q.qsize()} queued — this is the 16s backlog the gate then read as live audio")
-check(detector.fed == 0,
-      "and none reaches the wake detector either — a wake word inside a turn is a loop",
-      f"detector saw {detector.fed}")
-
 # =========================================================================================
 section("2. listening — frames flow, and the run-up comes with them")
 # =========================================================================================
 
-frames_q, detector = drive(50, in_turn_set=True, capturing_set=True)
+frames_q, _ = drive(50, in_turn_set=True, capturing_set=True)
 check(frames_q.qsize() == 50 + rv.PREBUFFER_FRAMES or frames_q.qsize() == 50,
       f"50 frames arrive while capturing and {frames_q.qsize()} are queued",
       "the prebuffer is empty on this run because nothing preceded the turn")
 check(frames_q.qsize() >= 50,
       "every frame spoken while he is listening is handed over",
       f"only {frames_q.qsize()} of 50 arrived")
-
-# =========================================================================================
-section("3. no turn at all — the frames go to the wake detector")
-# =========================================================================================
-
-frames_q, detector = drive(40, in_turn_set=False, capturing_set=False)
-check(detector.fed == 40, "all 40 frames are scored for the wake word",
-      f"detector saw {detector.fed}")
-check(frames_q.qsize() == 0, "and none is queued for a turn that is not running")
 
 # =========================================================================================
 section("4. a wedged queue is still reported — but once a second, not once a frame")
@@ -191,40 +165,16 @@ check(any("dropped" in line and any(ch.isdigit() for ch in line) for line in dro
       f"said: {drops[0]!r}" if drops else "no line to carry it")
 
 # =========================================================================================
-section("5. push-to-talk — detector=None scores nothing and queues nothing")
+section("5. nobody has pressed anything - frames are pulled, and none is kept")
 # =========================================================================================
 #
-# Added 2026-09-23 with Stage 26. There is no wake word any more unless `--wake-word` asks for
-# one: a turn starts when the microphone button in the chat panel is pressed. So the shipping
-# `_listen_thread` is handed `detector=None`, and the two things that must both be true of it
-# are in tension — which is exactly why they are asserted together:
-#
-#   * **Nothing is scored, and nothing is kept.** With no turn capturing, every frame is read
-#     and dropped. If a frame reached `frames_q` here it would be audio recorded before the
-#     press, waiting to be read at memory speed by the next capture — the 2026-08-29 failure
-#     this whole file is about, arriving by a new route.
-#   * **The frames are still PULLED.** The loop must not stop reading the device. Pausing the
-#     pull backs up PortAudio and comes back as input overflows, which present as a flaky
-#     microphone rather than as the deliberate idle they are. `drive()` hands over a finite
-#     generator, so the proof is that the loop consumed all of it and returned instead of
-#     stopping at the first frame.
+# Both halves matter. A frame kept here would be audio from before the press, read as though it
+# came after it; a loop that stopped pulling would back up PortAudio into input overflows.
 
-frames_q, detector = drive(120, in_turn_set=False, capturing_set=False, use_detector=False)
-check(detector.fed == 0,
-      "120 frames arrive with no detector and NOTHING is scored",
-      f"detector saw {detector.fed} — it was handed None and should not have been touched")
-check(frames_q.qsize() == 0,
-      "and none is queued for a turn nobody has started",
-      f"{frames_q.qsize()} queued — a press would then read audio from before it was pressed")
-
-# The same run with a turn capturing, to prove the handover still works with no detector at all.
-# Section 2 proves it WITH one; if the `detector is None` branch had been placed above the
-# handover instead of below it, that section would stay green and this one would go red.
-frames_q, detector = drive(30, in_turn_set=True, capturing_set=True, use_detector=False)
-check(frames_q.qsize() >= 30,
-      "and a press still gets every frame — the handover does not depend on the detector",
-      f"only {frames_q.qsize()} of 30 arrived")
-check(detector.fed == 0, "with still nothing scored", f"detector saw {detector.fed}")
+frames_q, pulled = drive(120, in_turn_set=False, capturing_set=False)
+check(pulled == 120, "all 120 frames are pulled from the device", f"pulled {pulled}")
+check(frames_q.qsize() == 0, "and none is queued for a turn nobody has started",
+      f"{frames_q.qsize()} queued")
 
 # =========================================================================================
 section("6. Turn._capture raises and lowers the flag, and drains what it did not hear")

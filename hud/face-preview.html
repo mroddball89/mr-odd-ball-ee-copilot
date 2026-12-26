@@ -1031,7 +1031,7 @@
   // He boots ASLEEP. `idle` is awake-but-waiting — he blinks, breathes and looks around — so
   // a rig that opens in it has already spent the change the wake word is supposed to cause,
   // and until you speak he looks like he is ignoring you. This is the same reasoning as
-  // `wake.resting_state` in config/oddball.toml, applied to the one state the rig has to pick
+  // `mic.resting_state` in config/oddball.toml, applied to the one state the rig has to pick
   // for itself before any server has told it anything: with no orchestrator running, or on the
   // couple of seconds before the socket connects, THIS is what is on screen.
   const BOOT = "sleeping";
@@ -1532,7 +1532,7 @@
   setState(BOOT);
   requestAnimationFrame(frame);
 
-  // ---- optional live link to the orchestrator (orchestrator/run_wake.py).
+  // ---- optional live link to the orchestrator (engine/run_voice.py).
   //
   // This file is a standalone rig FIRST. Opening it with nothing listening must behave
   // exactly as it did before this block existed, so every failure path here is silent and

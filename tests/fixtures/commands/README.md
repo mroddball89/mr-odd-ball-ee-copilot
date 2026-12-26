@@ -14,7 +14,7 @@ reach, not the words spoken** — which is the point.
 
 Every accuracy number before these — including the model choice in D29 — was measured on
 **synthesised** speech, because there was nothing else. These are the first recordings of a real
-person giving real commands, and they are what the wake fixtures are to `verify_wake.py`.
+person giving real commands.
 
 Two things they capture that TTS never would:
 
@@ -24,7 +24,7 @@ Two things they capture that TTS never would:
   table. That is why the fixtures assert the **intent**, not the transcript: the transcript is
   allowed to be imperfect, the answer is not.
 - **The tail of the wake phrase bleeds into the front of the capture.** The wake word does not
-  fire the instant you stop saying it, so `run_wake.py` hands the turn the preceding 0.4s to
+  fire the instant you stop saying it, so `engine/run_voice.py` hands the turn the preceding 0.4s to
   avoid clipping the first word — and that lead-in sometimes contains "…Odd Ball".
 
 Recording more is one flag: `--save-captures captures`, then copy the good ones here. Anything

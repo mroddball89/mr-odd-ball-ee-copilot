@@ -21,7 +21,7 @@ REM
 REM  DO NOT put a `timeout` between them to "let the server come up first".
 REM
 REM  That was the fix attempted on the Pi and it is not the fix. Port 8765 binds only after
-REM  faster-whisper and an onnxruntime wake model have loaded, which is seconds of variable
+REM  faster-whisper has loaded, which is seconds of variable
 REM  work, so any sleep is either too short (and the face shows a connection error) or too
 REM  long (and he is late for no reason). `hud/float.py::_keep_trying()` retries the page load
 REM  forever with backoff and is the actual answer. It survived the port for this reason.
@@ -112,8 +112,8 @@ REM `--log ""` and NOT a missing --log. Two writers were opening one file: this 
 REM `--log <path>` AND redirected stdout to that same path, so `run_voice`'s FileHandler lost
 REM the race and warned "could not open the log file ... Permission denied" at every single
 REM start-up. Harmless in itself - the redirect below still captured everything - but it meant
-REM the log was always the CONSOLE format, with no logger names, which is why the regex in
-REM `audio/autotune.py --replay` had to be loosened to make the name optional.
+REM the log was always the CONSOLE format, with no logger names, which is why log parsers cannot
+REM rely on one.
 REM
 REM **Deleting `--log` would have been worse, not neutral.** It DEFAULTS to "oddball.log", a
 REM relative path, and this script has already pushd'd to %REPO% - so the FileHandler would

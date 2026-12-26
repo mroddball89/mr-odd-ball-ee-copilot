@@ -655,7 +655,7 @@ class Router:
             `INTENTS`. Empty by default, which is Phase 1 through 3 behaviour exactly: with
             nothing injected this class is byte-for-byte what it was, which is what keeps
             every existing harness green and what makes the capability switchable off at the
-            one place that composes it (`run_wake.py`).
+            one place that composes it (`engine/run_voice.py`).
 
             **Injected rather than imported.** `hardware/` imports `orchestrator.calc`, so a
             module-level import the other way would be a cycle — but the better reason is the

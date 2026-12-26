@@ -80,8 +80,7 @@ data/**/*.pdf
 #   python -m piper.download_voices en_US-joe-medium --data-dir voices
 voices/
 
-# Whisper models are downloaded on first run. The wake model is NOT ignored — it was trained
-# on Colab from training/hey_mr_odd_ball.ipynb and losing it means retraining.
+# Whisper models are downloaded on first run.
 models/whisper/
 
 # OCR text for image-only PDFs, keyed by each file's path, size and mtime. A cache of work
@@ -137,23 +136,8 @@ media/data/*.raw.csv
 # a redacted CSV that is committed and a *.raw.csv that is not.
 data/router_gym_corpus.jsonl
 
-# Wake-word audio recorded after 2026-09-06. LB's decision: the 35 clips from that session
-# stay on this machine as training material and are NOT published.
-#
-# They are recordings of him speaking in his own house, and the negative set is worse than the
-# positive one for this — "hey mister odd", "hey mr on call", ambient room tone and ordinary
-# speech, captured to teach the model what is NOT the wake word. Same rule as
-# media/data/*.raw.csv above: see memory note never-publish-personal-data, and note that the
-# copilot repo is public.
-#
-# **The 42 clips committed before this line stay tracked**, because .gitignore does not untrack
-# what git already has, and removing them would break `tools/verify_wake.py` for anyone who
-# clones. So the fixture set is deliberately split: a public 42 that the harness runs against
-# on a fresh clone, and a local 77 that this machine measures and trains from. A clone will
-# therefore report DIFFERENT numbers from `media/data/2026-09-07-wake-fixtures.csv`, and that
-# CSV is the record of what the full set does.
-#
-# Adding a fixture that SHOULD be published needs `git add -f`.
+# Leftover wake-word clips of LB speaking in his own house. The feature is gone; if the clips
+# are still on this machine they must never be published.
 tests/fixtures/wake/**/*.wav
 
 # The same rule, same session, same reasoning: the sleep-phrase and near-miss command clips
@@ -169,19 +153,8 @@ tests/fixtures/commands/**/*.wav
 # measured 215 of those lines.
 *.log.*
 
-# Stderr from the training phases. `*.log` does not match a `.err` name, and these are 6,000
-# lines of tqdm progress bars — not source, not evidence, and regenerated on every run.
+# Stderr captures: progress bars, not source.
 *.err
 
-# Wake-model training working directories. The RECIPE is tracked — splits.json, the config,
-# fetch_corpora.py, oww_compat.py — because those are what make the retrain reproducible.
-# What they produce is not:
-#
-#   piper-sample-generator/  199 MB, a clone of a third-party repo with its own .git. Committing
-#                            a nested repo stores a gitlink nobody can check out.
-#   corpora/                 ~1.6 GB of downloaded features and impulse responses. Re-fetch with
-#                            `python training/fetch_corpora.py`; that script IS the provenance.
-#   output/                  the generated clips and features. ~2.5 GB of synthetic WAV at peak.
-training/piper-sample-generator/
-training/corpora/
-training/output/
+# Leftover wake-word training downloads and output (about 2 GB, regenerable).
+training/

@@ -5,7 +5,7 @@ Purpose: Text to speech — turn a line of text into Mr Odd Ball's voice, and in
 Author:  LB
 Date:    2026-08-11
 
-Library first, CLI second, exactly like audio/wake.py. `Speaker` holds no audio device until
+Library first, CLI second, exactly like audio/stt.py. `Speaker` holds no audio device until
 it speaks and takes its synthesiser as an argument, which is what lets tools/verify_speech.py
 prove the whole thing with no speaker attached.
 
@@ -15,7 +15,7 @@ prove the whole thing with no speaker attached.
     python audio/say.py --list-devices          # where can he speak
 
 The envelope is the point. `speak()` reports a 0..1 loudness for every 20ms block *before*
-that block is written to the card, and orchestrator/run_wake.py forwards it to the rig, which
+that block is written to the card, and engine/run_voice.py forwards it to the rig, which
 drives his mouth from it. Reporting before the write is deliberate: the mouth then leads the
 sound by one block, and leading reads as lip-sync where lagging reads as dubbing.
 """
@@ -479,7 +479,7 @@ class Speaker:
 def list_devices() -> str:
     """Human-readable table of output devices, grouped by host API.
 
-    Same shape and same reason as audio/wake.py's input listing: Windows enumerates one row
+    Same shape and same reason as audio/mic.py's input listing: Windows enumerates one row
     per host API, and which row you pick decides whether it works.
     """
     import sounddevice as sd
@@ -531,7 +531,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.text:
         ap.error("say what? pass some text, or --list-voices / --list-devices")
 
-    # One config source with the orchestrator, as in audio/wake.py. Imported here so the
+    # One config source with the orchestrator. Imported here so the
     # library half stays import-clean.
     sys.path.insert(0, str(REPO_ROOT))
     from orchestrator.settings import load_config

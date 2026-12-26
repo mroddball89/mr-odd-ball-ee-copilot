@@ -60,7 +60,7 @@ character who is present all day: he sat over every window LB was actually worki
 So his resting position is the **bottom** of the z-order — behind every application, above the
 wallpaper — and he rises to the front only while he is doing something. `ACTIVE_STATES` is the
 list, and it is the states in which he is busy: `startle`, `listening`, `thinking`, `speaking`.
-Anything else, including whatever `[wake].resting_state` is, sends him back down.
+Anything else, including whatever `[mic].resting_state` is, sends him back down.
 
 He learns his state by opening **his own WebSocket** to the port the page is already served
 from. `hud_bridge` is a broadcaster whose docstring says it "broadcasts to whoever is connected
@@ -532,7 +532,7 @@ class Face(QMainWindow):
     _SWP_FLAGS = _SWP_NOSIZE | _SWP_NOMOVE | _SWP_NOACTIVATE
 
     # The states in which he is DOING something and should be visible. Anything else — most
-    # importantly the resting state, whatever `[wake].resting_state` is set to — sends him back
+    # importantly the resting state, whatever `[mic].resting_state` is set to — sends him back
     # down. Deliberately a set of things that RAISE rather than a set that lower: a state this
     # file has never heard of is far more likely to be a new activity than a new kind of idle,
     # and being visible when you should not be is a smaller failure than being invisible when
@@ -841,13 +841,11 @@ def main(argv: list[str]) -> int:
         url = f"{url}{sep}dim={args.dim:g}"
 
     # ?solo=1 hides the chat column, and since 2026-09-23 the chat column holds the ONLY control
-    # that can start a turn — the wake word is off unless `main.py --voice --wake-word` asks for
-    # it. So solo mode is mute by construction. A warning rather than a refusal, for the same
+    # that can start a turn. So solo mode is mute by construction. A warning rather than a refusal, for the same
     # reason as the one below: it is LB's window and watching the face alone is a real use of it.
     if "solo=1" in url and "chat=1" not in url:
         print("float: ?solo=1 has no microphone button — the chat column is hidden, and that is "
-              "where it lives. He cannot be spoken to in this mode unless the assistant was "
-              "started with --wake-word.", file=sys.stderr, flush=True)
+              "where it lives. He cannot be spoken to in this mode.", file=sys.stderr, flush=True)
 
     if args.click_through and "solo=1" not in url:
         # A warning rather than a refusal: it is LB's window and there may be a reason. But

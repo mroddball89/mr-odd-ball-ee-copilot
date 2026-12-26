@@ -53,7 +53,7 @@ consumer in the process; this one only has to be right for this model.
 
 Passing `local_files_only` unconditionally makes a machine that has never downloaded the model
 fail, complaining about local files while perfectly online. That is the bare NO_SUCHFILE shape
-`audio/wake.ensure_feature_models` exists to prevent, and it is why the argument is passed ONLY
+`audio/mic.ensure_feature_models` exists to prevent, and it is why the argument is passed ONLY
 when the files are already on disk. Section 2 points the cache at an empty directory, and at a
 half-written one, and asserts it stays off for both.
 """

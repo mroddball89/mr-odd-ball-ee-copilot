@@ -145,7 +145,7 @@ def _local_only() -> bool:
 
     **Conditional, and that is the whole design.** Passing it unconditionally would make a
     fresh clone fail to download the model at all, with an error about local files on a machine
-    that is perfectly online — the bare NO_SUCHFILE shape `audio/wake.ensure_feature_models`
+    that is perfectly online — the bare NO_SUCHFILE shape `audio/mic.ensure_feature_models`
     exists to prevent.
     """
     return _cache_dir() is not None
