@@ -605,5 +605,3 @@ after a sweep. **L22.**
       raw shortcuts, before exclusions), so the "is it installed" check is
       skipped for them. They launch correctly, and the card says the check was skipped rather
       than implying it passed. Refusing them would break every Control Panel entry.
-- [ ] `tools/measure_face.py` still carries labwc handling. It is a measurement tool off the
-      turn path and will report zeros here.

@@ -120,7 +120,7 @@ from PyQt6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow,
 # the page instead of flashing white on open.
 STAGE = "#0E1016"
 
-# Carried in argv purely so tools/measure_face.py can find this process and its children by
+# Carried in argv purely so a process listing can find this process and its children by
 # pattern. It is never parsed for meaning.
 MARKER = "oddball-spike"
 

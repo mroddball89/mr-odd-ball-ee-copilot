@@ -2507,7 +2507,7 @@ Three separate problems, and the photographs settled all three.
 
 ### The photograph that explains four days of unreliability
 
-`media/captures/gesture-none-20260823-171120.png` is a clean thumbs up — every landmark on the
+One capture (since deleted with the gesture system) was a clean thumbs up — every landmark on the
 right joint, the skeleton drawn perfectly — classified **`NONE`**.
 
 Nothing was wrong with the detection. The question being asked of it was wrong. Every finger
