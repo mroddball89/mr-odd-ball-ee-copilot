@@ -3708,3 +3708,26 @@ goes red for each of five faults put into it on purpose.
 **How it was proven.** The moved functions were compared with the originals as syntax trees: no
 code difference in the engine, and in the voice loop almost only variables that became attributes.
 Then every harness, and a real start that took a typed line and a button press.
+
+## D61 — Mega is not milli, the rules are not a note, and a crash is not the end
+
+**2026-12-26.** Three bugs LB picked from the open list.
+
+**Mega and milli.** `convert.py` lowercased the question before reading it, so M and m were one
+letter. "5 MHz in Hz" got no answer, and "5 MV in V" was *answered*, as millivolts: wrong by a
+factor of a billion. Capital M is now read first. Any spelling of MHz except the exact "mHz" means
+mega. "MM", "MS", "ML" and "MF" stay milli or micro-sized, because that is how people type them.
+"5 MA IN A" is refused: with caps lock on, the M could be either. The same change added kHz, GHz,
+kPa, MPa, kWh, kohm, and the ohm and micro signs; the micro sign used to be dropped, which turned
+microfarads into farads.
+
+**The rules file.** `corrections.md` and `reflections.md` were in the vault beside LB's notes, so
+"delete my corrections" proposed deleting every standing rule. They are in `vault/.system/` now,
+which the notebook does not look in, and `trash_note` refuses it by path as well. The files move by
+themselves, the first time his notebook is loaded. Two quieter ways to lose the same file are closed
+too: a file that could not be read was treated as empty and written over, and a crash during a save
+could leave half a file.
+
+**Crashes.** `tools/keep_alive.py` runs each program, starts it again 5 seconds after a crash, and
+gives up after 3 crashes in 5 minutes. Task Scheduler was the other choice, and is harder to see and
+turn off. It does not notice a program that is running but stuck.

@@ -483,6 +483,30 @@ for text, want_key in (("a", "ampere"), ("m", "meter"), ("v", "volt"), ("s", "se
           f"got {found[0].key if found else None!r}")
 
 
+# ============================================================ 8b. mega is not milli
+
+section("mega and milli")
+
+# The same letter in two cases, a factor of a billion apart. "5 MHz in Hz" used to get no answer
+# and "5 MV in V" used to be answered in millivolts.
+for question, want in (
+        ("5 MHz in Hz", 5e6), ("5 mhz in hz", 5e6), ("5 MHZ IN HZ", 5e6), ("5 mHz in Hz", 5e-3),
+        ("how many Hz in 5 MHz", 5e6), ("2.4 GHz in MHz", 2400.0), ("convert 100 kHz to MHz", 0.1),
+        ("5 MV in V", 5e6), ("5 mV in V", 5e-3), ("5 mv in v", 5e-3), ("5 MW in kW", 5000.0),
+        ("3 MPa in kPa", 3000.0), ("2 kWh in joules", 7.2e6), ("4.7 M\u03a9 in k\u03a9", 4700.0),
+        ("4.7 M\u2126 in ohms", 4.7e6), ("10 kohm in ohms", 1e4), ("5 \u00b5F in nF", 5000.0),
+        ("5 \u03bcF in nF", 5000.0), ("3000 mAh in Ah", 3.0),
+        # Capitals people really use for the small prefix. These must stay small.
+        ("25 MM in meters", 0.025), ("500 ML in liters", 0.5)):
+    got = convert(question)
+    check(got is not None and abs(got.value - want) <= 1e-9 * abs(want),
+          f"{question!r} is {want:g}", f"got {got.value if got else None}")
+
+for question in ("5 MA IN A", "5 MV IN V"):
+    check(convert(question) is None,
+          f"{question!r} is refused: with caps lock on, M could be either", f"{convert(question)}")
+
+
 # ============================================================ 9. speakable
 
 section("speakable")

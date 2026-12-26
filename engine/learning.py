@@ -24,7 +24,7 @@ class LearningMixin:
     # --- learning from what went wrong -------------------------------------------------
 
     def _reflect_on_failure(self, text: str, t: Turnlog, exc: Exception) -> None:
-        """Record an exception in `vault/reflections.md`. **Never raises.**
+        """Record an exception in `vault/.system/reflections.md`. **Never raises.**
 
         This is the broadest of the reflection hooks and catches what the narrow ones miss: any
         agent, any tool, any model call that got as far as raising. It runs INSIDE the existing

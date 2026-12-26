@@ -18,7 +18,7 @@ allows everything.
 the floating face all work end to end on Windows 11. Two processes: `main.py --voice` and
 `hud/float.py`, started together by `config/start_oddball.bat`.
 
-**Verification:** 44 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
+**Verification:** 46 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
 checks, all passing.
 
 **What works well.** The free tier answers most short questions with no API call at all. The
@@ -280,7 +280,7 @@ agent already calls it, every agent gets them. `tools/self_context.py` composes 
 > **You:** Always use absolute paths instead.
 > **Him:** Got it, I've written that down. The rule is: Always use absolute paths instead.
 
-The rule goes into `vault/corrections.md` and is injected into **every agent prompt from the next
+The rule goes into `vault/.system/corrections.md` and is injected into **every agent prompt from the next
 turn onward**, above everything else in the prompt, stated as overriding his own judgement. Typed
 or spoken, it works the same way — `engine/core.py` catches it at the one entry point both
 channels come through.
@@ -314,7 +314,7 @@ the first thing to suspect. To withdraw one, delete its entry from the file.
 
 ## Learning from his own mistakes
 
-`vault/reflections.md` is the other half, and deliberately a **separate file**: a correction is an
+`vault/.system/reflections.md` is the other half, and deliberately a **separate file**: a correction is an
 instruction and is obeyed, a recorded failure is evidence and is considered. Merging them would
 either soften your rules into suggestions or harden one timeout into a refusal.
 
@@ -405,7 +405,7 @@ powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 status
 That puts a shortcut in `shell:startup` pointing at `config/start_oddball.vbs`, which runs
 `config/start_oddball.bat` with no console window. `remove` takes it back out.
 
-**To check everything still works** — 44 Python harnesses, no API key required (the two in Node are
+**To check everything still works** — 46 Python harnesses, no API key required (the two in Node are
 `tools/verify-*.mjs`):
 
 ```powershell

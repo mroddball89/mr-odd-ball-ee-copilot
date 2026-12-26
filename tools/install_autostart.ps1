@@ -12,12 +12,10 @@
     there is always a desktop - so there is ONE piece here, and both processes are started by
     config/start_oddball.bat.
 
-    That is a simplification, not a shortcut, and it costs one thing worth naming: the Pi's
-    unit had `Restart=on-failure` with `RestartSec=5` and gave up after 3 failures in 5
-    minutes. shell:startup has no such thing. If he falls over at 3am he stays down until the
-    next logon. Task Scheduler can restart a task and is the upgrade path if that turns out to
-    matter; it is deliberately not used yet, because a scheduled task is much harder for LB to
-    see, disable, or reason about than a shortcut in a folder he can open.
+    If he crashes, tools/keep_alive.py starts him again after 5 seconds, and gives up after 3
+    crashes in 5 minutes. Task Scheduler could do that too; it is not used, because a scheduled
+    task is much harder for LB to see, disable, or reason about than a shortcut in a folder he
+    can open.
 
     What gets installed is a SHORTCUT to config/start_oddball.vbs, never a copy. A copy would
     go stale the first time the repo is updated, and the failure mode of a stale copy is that
@@ -101,7 +99,9 @@ function Show-Status {
     }
     else {
         foreach ($p in $procs) {
-            $what = if ($p.CommandLine -like '*float.py*') { 'face     ' } else { 'assistant' }
+            $what = if ($p.CommandLine -like '*keep_alive.py*') { 'keeper   ' }
+                    elseif ($p.CommandLine -like '*float.py*') { 'face     ' }
+                    else { 'assistant' }
             Say "$what pid $($p.ProcessId)"
         }
     }

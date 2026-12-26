@@ -280,7 +280,9 @@ def main() -> int:
 
     from tools import corrections                                    # noqa: PLC0415
 
-    ledger = REPO / "vault" / "corrections.md"
+    ledger = REPO / "vault" / ".system" / "corrections.md"
+    if not ledger.exists():                    # moved there the first time he starts
+        ledger = REPO / "vault" / "corrections.md"
     if not ledger.exists():
         check(True, "no corrections ledger on this machine — nothing to check")
     else:

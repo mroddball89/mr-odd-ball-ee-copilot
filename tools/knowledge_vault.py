@@ -83,6 +83,7 @@ if __package__ in (None, ""):                                          # pragma:
 
 from memory.speakable import MAX_WORDS                                 # noqa: E402
 from orchestrator.instant import normalise                             # noqa: E402
+from tools import ledger_file                                          # noqa: E402
 
 # The traversal guard, from the layer with no dependencies. It had a byte-identical twin
 # here and a third copy in engine/server.py until 2026-09-06; see `safe_segment` there.
@@ -109,6 +110,10 @@ __all__ = ["VAULT_DIR", "TRASH_DIR", "VAULT_TOOLS", "VAULT_INSTRUCTION", "follow
 VAULT_DIR = Path(os.environ.get("ODDBALL_VAULT_DIR")
                  or Path(__file__).resolve().parents[1] / "vault")
 VAULT_DIR.mkdir(parents=True, exist_ok=True)
+
+# His own two files, moved out of the way before anything here can list or delete a note.
+for _name in ledger_file.LEDGERS:
+    ledger_file.ledger_path(VAULT_DIR, _name)
 
 # Where a deleted note goes. **A delete is a move, not a shred** — see `trash_note`. Dotted so
 # it sorts out of the way in a file manager, and so `notes()` skips it by the general rule
@@ -639,6 +644,8 @@ def trash_note(path: Path) -> str:
             raise ValueError(f"refusing to delete outside the vault: {resolved}")
         if TRASH_DIR.resolve() in resolved.parents:
             return "That note is already in the trash."
+        if any(part.startswith(".") for part in resolved.relative_to(root).parts):
+            return "That is one of my own files, not one of your notes, so I left it alone."
 
         TRASH_DIR.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime("%Y-%m-%dT%H-%M-%S")

@@ -11,12 +11,12 @@ Date:    2026-08-25
 
 ## What this is, and what it is not
 
-`vault/reflections.md` is a record of **his own failures**: a tool that errored, a command the
+`vault/.system/reflections.md` is a record of **his own failures**: a tool that errored, a command the
 blocklist refused, a turn that took far longer than it should have, an exception that reached
 `Engine.ask`. It is written by the code that observed the failure, at the moment it happened,
 and it is read back into every agent prompt by `tools/self_context.py`.
 
-It is deliberately NOT the same file as `vault/corrections.md`:
+It is deliberately NOT the same file as `vault/.system/corrections.md`:
 
     reflections.md   things that went wrong on their own. HE noticed.
     corrections.md   things LB told him were wrong. LB noticed.
@@ -68,6 +68,12 @@ from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
+if __package__ in (None, ""):                                          # pragma: no cover
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from tools import ledger_file
+
 LOG = logging.getLogger("oddball.reflect")
 
 __all__ = ["LEDGER", "Reflection", "note", "recent", "similar", "for_prompt", "clear",
@@ -88,7 +94,7 @@ __all__ = ["LEDGER", "Reflection", "note", "recent", "similar", "for_prompt", "c
 # `tools/`, and both ledgers follow it. One line, both files, no per-module monkeypatching.
 VAULT_DIR = Path(os.environ.get("ODDBALL_VAULT_DIR")
                  or Path(__file__).resolve().parents[1] / "vault")
-LEDGER = VAULT_DIR / "reflections.md"
+LEDGER = ledger_file.ledger_path(VAULT_DIR, "reflections.md")
 
 # How many entries the file keeps. 200 is roughly a fortnight of ordinary use and about 40 kB —
 # small enough to read end to end when something is wrong, large enough that a pattern repeating
@@ -348,9 +354,9 @@ def note(kind: str, what: str, why: str, lesson: str = "") -> bool:
         entry = Reflection(when=now, kind=str(kind or "unknown"), what=_flatten(what),
                            why=_flatten(why), lesson=_flatten(lesson) if lesson else "",
                            count=1, first=now)
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-
         existing = _read()
+        if existing is None:
+            raise OSError(f"{LEDGER} exists but cannot be read — not writing over it")
         if not existing.strip():
             existing = _BANNER
 
@@ -384,7 +390,7 @@ def note(kind: str, what: str, why: str, lesson: str = "") -> bool:
         text = head.rstrip() + "\n\n" + body + entry.render()
         if carried:
             text += "".join(line + "\n" for line in carried)
-        LEDGER.write_text(_rotate(text), encoding="utf-8")
+        ledger_file.write(LEDGER, _rotate(text))
 
         if merged:
             LOG.info("reflection: %s — %s (seen %d times)",
@@ -397,12 +403,9 @@ def note(kind: str, what: str, why: str, lesson: str = "") -> bool:
         return False
 
 
-def _read() -> str:
-    """The ledger's text, or "" when it does not exist or cannot be read."""
-    try:
-        return LEDGER.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
+def _read() -> str | None:
+    """The ledger's text, "" when there is none yet, None when it could not be read."""
+    return ledger_file.read(LEDGER)
 
 
 def _annotations(block: str) -> list[str]:
@@ -540,7 +543,7 @@ def recent(limit: int = PROMPT_ENTRIES,
     nothing has to decide when a problem is over.**
     """
     try:
-        entries = _parse(_read())
+        entries = _parse(_read() or "")
         if max_age_days and max_age_days > 0:
             cutoff = datetime.now() - timedelta(days=max_age_days)
             entries = [e for e in entries if not _stale(e.when, cutoff)]
@@ -582,7 +585,7 @@ def similar(text: str, limit: int = 3) -> list[Reflection]:
             return []
 
         scored: list[tuple[int, int, Reflection]] = []
-        for i, entry in enumerate(_parse(_read())):
+        for i, entry in enumerate(_parse(_read() or "")):
             shared = wanted & _tokens(f"{entry.what} {entry.why} {entry.kind}")
             overlap = len(shared) + sum(1 for w in shared if any(c.isdigit() for c in w))
             if overlap >= 2:
@@ -653,7 +656,8 @@ def compact() -> tuple[int, int]:
     Returns (0, 0) on an empty ledger or any failure — it never raises, like everything here.
     """
     try:
-        before = _parse(_read())
+        original = _read() or ""
+        before = _parse(original)
         if not before:
             return 0, 0
 
@@ -665,10 +669,10 @@ def compact() -> tuple[int, int]:
         #
         # Writing it only when absent was the other candidate and is worse: a compaction a month
         # later would silently be "backed up" by a file from the first one. A few dated files in
-        # `vault/` is the cheaper failure, and `--compact` is a command LB types by hand.
+        # `vault/.system/` is the cheaper failure, and `--compact` is a command LB types by hand.
         stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
         backup = LEDGER.with_suffix(f"{LEDGER.suffix}.{stamp}.bak")
-        backup.write_text(_read(), encoding="utf-8")
+        backup.write_text(original, encoding="utf-8")
 
         merged: dict[str, Reflection] = {}
         for entry in before:                            # oldest first
@@ -688,7 +692,7 @@ def compact() -> tuple[int, int]:
         # Newest last, by the latest occurrence — the order the file has always been in.
         out = sorted(merged.values(), key=lambda e: e.when)
         text = _BANNER.rstrip() + "\n\n" + "".join(e.render() + "\n" for e in out)
-        LEDGER.write_text(_rotate(text.rstrip() + "\n"), encoding="utf-8")
+        ledger_file.write(LEDGER, _rotate(text.rstrip() + "\n"))
         LOG.info("compacted the reflection ledger: %d entries -> %d", len(before), len(out))
         return len(before), len(out)
     except Exception:                                                     # noqa: BLE001
@@ -699,8 +703,7 @@ def compact() -> tuple[int, int]:
 def clear() -> bool:
     """Empty the ledger, keeping the banner. For harnesses and for LB starting fresh."""
     try:
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        LEDGER.write_text(_BANNER, encoding="utf-8")
+        ledger_file.write(LEDGER, _BANNER)
         return True
     except Exception:                                                     # noqa: BLE001
         LOG.exception("could not clear the reflection ledger")

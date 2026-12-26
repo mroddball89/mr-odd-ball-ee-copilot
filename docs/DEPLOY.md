@@ -96,12 +96,13 @@ powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 remove
 `install` puts a shortcut in `shell:startup` (`Win+R` → `shell:startup` to see it) pointing at
 `wscript.exe config\start_oddball.vbs`.
 
-Three files, and each exists for a reason:
+Four files, and each exists for a reason:
 
 | | |
 |---|---|
 | `config/start_oddball.bat` | starts `main.py --voice` and `hud/float.py`, logs to `data/oddball.log` |
 | `config/start_oddball.vbs` | runs the `.bat` **with no console window** |
+| `tools/keep_alive.py` | starts each program again if it crashes |
 | `tools/install_autostart.ps1` | install / status / remove |
 
 **Why the `.vbs` exists.** `pythonw.exe` in the batch file removes the console from the two
@@ -112,20 +113,19 @@ the transparent always-on-top face this whole thing exists to render cleanly.
 **A shortcut, never a copy.** A copy goes stale the first time you `git pull`, and the failure
 mode of a stale copy is that pulling appears to change nothing.
 
-### What autostart does NOT do
+### If he crashes
 
-**There is no restart-on-failure.** If he falls over at 3am he stays down until the next logon.
+`tools/keep_alive.py` runs the assistant and the face, and starts either one again 5 seconds after
+it crashes. After 3 crashes in 5 minutes it gives up and says why in the log: search for `KEEPER`.
+Closing the face with Escape is not a crash, so it stays closed.
 
-Task Scheduler can do it and is the upgrade path. It is deliberately not used yet, because a
-scheduled task is far harder to see, disable, or reason about than a shortcut in a folder you
-can open — and an assistant you cannot easily turn off is worse than one that occasionally
-needs turning on.
+It notices a program that has stopped, not one that is stuck.
 
 ### Is he running?
 
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" |
-  Where-Object CommandLine -match 'main\.py|float\.py' |
+  Where-Object CommandLine -match 'keep_alive\.py|main\.py|float\.py' |
   Select-Object ProcessId, CommandLine
 Get-Content data\oddball.log -Tail 20 -Encoding utf8
 Get-Content data\face.log    -Tail 20 -Encoding utf8
@@ -141,8 +141,9 @@ separate because they interleave badly: the face logs a retry every few seconds 
 server is still loading models, which buries the assistant's startup output at exactly the
 moment you are trying to read it.
 
-To stop him, use the process ids from the first command: `Stop-Process -Id <id>`. Stopping every
-`python` process by name would also stop anything else you have running.
+To stop him, use all the process ids from the first command at once: `Stop-Process -Id <id>,<id>`.
+Include the `keep_alive.py` ones, or he comes back 5 seconds later. Stopping every `python` process
+by name would also stop anything else you have running.
 
 ---
 
@@ -450,7 +451,7 @@ All bind to `127.0.0.1`. Nothing listens on an external interface.
 
 ---
 
-## Verifying: 46 harnesses, no key, no hardware
+## Verifying: 48 harnesses, no key, no hardware
 
 ```powershell
 Get-ChildItem tools\verify_*.py | ForEach-Object { python $_.FullName }
@@ -510,7 +511,6 @@ after a sweep. **L22.**
 
 ## Still open
 
-- [ ] **No restart-on-failure.** See [What autostart does NOT do](#what-autostart-does-not-do).
 - [ ] **14 of the 41 applications he can open carry no readable target** (38 of the 70
       raw shortcuts, before exclusions), so the "is it installed" check is
       skipped for them. They launch correctly, and the card says the check was skipped rather

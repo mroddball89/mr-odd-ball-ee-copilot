@@ -12,7 +12,7 @@ Date:    2026-08-25
 ## The two halves
 
 **Detection** decides whether a line is LB correcting him rather than asking him something.
-**The ledger** (`vault/corrections.md`) keeps what was said, verbatim, forever.
+**The ledger** (`vault/.system/corrections.md`) keeps what was said, verbatim, forever.
 
 They are in one file because they share the vocabulary — the phrases that mark a correction are
 the same phrases the entry is sliced out of — and splitting them would put that vocabulary in
@@ -83,6 +83,7 @@ if __package__ in (None, ""):                                          # pragma:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from orchestrator.instant import _is_bare, normalise
+from tools import ledger_file
 
 LOG = logging.getLogger("oddball.correct")
 
@@ -103,7 +104,7 @@ __all__ = ["LEDGER", "Correction", "detect", "record", "active_rules", "for_prom
 # `tools/`, and both ledgers follow it. One line, both files, no per-module monkeypatching.
 VAULT_DIR = Path(os.environ.get("ODDBALL_VAULT_DIR")
                  or Path(__file__).resolve().parents[1] / "vault")
-LEDGER = VAULT_DIR / "corrections.md"
+LEDGER = ledger_file.ledger_path(VAULT_DIR, "corrections.md")
 
 # How many standing rules reach a prompt. Beyond this he is being handed a policy document on
 # every turn; if LB has given forty rules the oldest are the ones he is least likely to still
@@ -409,11 +410,9 @@ def detect(text: str) -> Correction | None:
 
 # --- the ledger --------------------------------------------------------------------------------
 
-def _read() -> str:
-    try:
-        return LEDGER.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError):
-        return ""
+def _read() -> str | None:
+    """The ledger's text, "" when there is none yet, None when it could not be read."""
+    return ledger_file.read(LEDGER)
 
 
 def record(correction: Correction, context: str = "") -> Correction | None:
@@ -432,9 +431,9 @@ def record(correction: Correction, context: str = "") -> Correction | None:
         stamped = Correction(
             when=datetime.now().isoformat(timespec="seconds").replace("T", " "),
             said=correction.said, rule=correction.rule, context=context)
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-
         existing = _read()
+        if existing is None:
+            raise OSError(f"{LEDGER} exists but cannot be read — not writing over it")
         if not existing.strip():
             existing = _BANNER
 
@@ -442,7 +441,7 @@ def record(correction: Correction, context: str = "") -> Correction | None:
         # evidence the first one was not followed, and that evidence lives in the file where he
         # can see it. `active_rules` dedupes on the way OUT, which is where it belongs — the
         # prompt wants each rule once, the record wants every time it was given.
-        LEDGER.write_text(existing.rstrip() + "\n\n" + stamped.render(), encoding="utf-8")
+        ledger_file.write(LEDGER, existing.rstrip() + "\n\n" + stamped.render())
         LOG.info("correction recorded: %s", (stamped.rule or stamped.said)[:100])
         return stamped
     except Exception:                                                     # noqa: BLE001
@@ -487,7 +486,7 @@ def active_rules(limit: int = MAX_RULES) -> list[Correction]:
     """
     try:
         seen: dict[str, Correction] = {}
-        for entry in _parse(_read()):
+        for entry in _parse(_read() or ""):
             key = normalise(entry.instruction)
             if key:
                 seen[key] = entry                      # later wins, so the newest phrasing stays
@@ -537,8 +536,7 @@ def for_prompt() -> str:
 def clear() -> bool:
     """Empty the ledger, keeping the banner. For harnesses, and for LB starting over."""
     try:
-        LEDGER.parent.mkdir(parents=True, exist_ok=True)
-        LEDGER.write_text(_BANNER, encoding="utf-8")
+        ledger_file.write(LEDGER, _BANNER)
         return True
     except Exception:                                                     # noqa: BLE001
         LOG.exception("could not clear the correction ledger")

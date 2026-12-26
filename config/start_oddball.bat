@@ -11,6 +11,9 @@ REM                           HUD bridge on port 8765. Needs no screen.
 REM    2. hud/float.py        his face. A separate process, so either can run without
 REM                           the other.
 REM
+REM  Each is started through tools\keep_alive.py, which starts it again if it crashes and gives
+REM  up after 3 crashes in 5 minutes. Closing him normally keeps him closed.
+REM
 REM  Each writes to its own log in data/ - oddball.log and face.log. Separate files because
 REM  the two interleave badly: the face logs a retry line every few seconds while the server
 REM  is still loading models, which would bury the assistant's startup output exactly when it
@@ -102,7 +105,7 @@ REM writers fight over one file ("Permission denied" at every start).
 REM
 REM So the redirect below is the single writer, deliberately. It is `>>` rather than `>`, so
 REM the file spans sessions - `--replay` segments them by clock rollover.
-start "" /B cmd /c ""%PY%" "%REPO%\main.py" --voice --log "" --save-captures "%REPO%\captures" >> "%LOGDIR%\oddball.log" 2>&1"
+start "" /B cmd /c ""%PY%" "%REPO%\tools\keep_alive.py" "%REPO%\main.py" --voice --log "" --save-captures "%REPO%\captures" >> "%LOGDIR%\oddball.log" 2>&1"
 
 REM --- 2. his face ---------------------------------------------------------------------------
 REM Started immediately and deliberately. See the note about `timeout` at the top.
@@ -137,7 +140,7 @@ REM Passed as a FLAG, not as a second URL parameter: that would need an `&`, and
 REM bare `&` separates commands. Quoting does not save it here because this line is already
 REM inside `cmd /c "..."` - the outer parse eats the inner quotes, and cmd tried to run
 REM `dim=0.3` as a program. float.py builds the query string itself, where there is no shell.
-start "" /B cmd /c ""%PY%" "%REPO%\hud\float.py" --url "http://127.0.0.1:8765/?chat=1" --dim 0.3 --transparent --undecorated --width 560 --height 900 >> "%LOGDIR%\face.log" 2>&1"
+start "" /B cmd /c ""%PY%" "%REPO%\tools\keep_alive.py" "%REPO%\hud\float.py" --url "http://127.0.0.1:8765/?chat=1" --dim 0.3 --transparent --undecorated --width 560 --height 900 >> "%LOGDIR%\face.log" 2>&1"
 
 popd
 endlocal

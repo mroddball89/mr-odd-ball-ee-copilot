@@ -104,9 +104,8 @@ class Unit:
         names:    every spelling a transcript might contain, longest matched first.
         prefixable: may an SI prefix be attached? True for SI units, False for feet and pounds.
         symbol_forms: aliases that additionally take the SINGLE-LETTER prefixes in
-            `SI_SYMBOLS`, over and above the length-1 aliases that always do. Exists for one
-            unit: "ah" needs "mah", and the prefix machinery builds symbol forms only from
-            one-letter symbols ("milli" + "ah" gives "milliah", never "mah").
+            `SI_SYMBOLS`, over and above the length-1 aliases that always do: "mah", "khz",
+            "kpa", "kwh", "kohm".
     """
 
     key: str
@@ -199,7 +198,7 @@ UNITS: tuple[Unit, ...] = (
     Unit("electronvolt", "energy", 1.602176634e-19, "electron volt", "electron volts",
          ("electron volt", "electron volts", "electronvolt", "electronvolts", "ev")),
     Unit("watthour", "energy", 3600.0, "watt hour", "watt hours",
-         ("watt hour", "watt hours", "wh"), prefixable=True),
+         ("watt hour", "watt hours", "wh"), prefixable=True, symbol_forms=("wh",)),
     Unit("btu", "energy", 1055.05585262, "b t u", "b t u",
          ("btu", "british thermal unit", "british thermal units")),
 
@@ -217,7 +216,7 @@ UNITS: tuple[Unit, ...] = (
 
     # --- pressure. SI base: pascal ---
     Unit("pascal", "pressure", 1.0, "pascal", "pascals",
-         ("pascal", "pascals", "pa"), prefixable=True),
+         ("pascal", "pascals", "pa"), prefixable=True, symbol_forms=("pa",)),
     Unit("bar", "pressure", 1e5, "bar", "bars", ("bar", "bars"), prefixable=True),
     Unit("atmosphere", "pressure", 101325.0, "atmosphere", "atmospheres",
          ("atmosphere", "atmospheres", "atm")),
@@ -262,7 +261,8 @@ UNITS: tuple[Unit, ...] = (
 
     # --- frequency. SI base: hertz ---
     Unit("hertz", "frequency", 1.0, "hertz", "hertz",
-         ("hertz", "hz", "cycle per second", "cycles per second"), prefixable=True),
+         ("hertz", "hz", "cycle per second", "cycles per second"), prefixable=True,
+         symbol_forms=("hz",)),
     Unit("rpm", "frequency", 1.0 / 60.0, "r p m", "r p m",
          ("rpm", "revolution per minute", "revolutions per minute")),
 
@@ -271,7 +271,8 @@ UNITS: tuple[Unit, ...] = (
     Unit("volt", "voltage", 1.0, "volt", "volts", ("volt", "volts", "v"), prefixable=True),
     Unit("ampere", "current", 1.0, "amp", "amps",
          ("ampere", "amperes", "amp", "amps", "a"), prefixable=True),
-    Unit("ohm", "resistance", 1.0, "ohm", "ohms", ("ohm", "ohms"), prefixable=True),
+    Unit("ohm", "resistance", 1.0, "ohm", "ohms", ("ohm", "ohms"), prefixable=True,
+         symbol_forms=("ohm", "ohms")),
     Unit("farad", "capacitance", 1.0, "farad", "farads",
          ("farad", "farads", "f"), prefixable=True),
     Unit("henry", "inductance", 1.0, "henry", "henries",
@@ -347,7 +348,7 @@ def _build_aliases() -> tuple[dict[str, tuple[Unit, float]], list[str]]:
             # Single-letter prefixes attach ONLY to single-letter unit symbols: mv, ka, uf,
             # ns, ms, kg. Attaching them to whole words would turn "min" into milli-inches
             # and "cup" into centi-something. Length 1 is the guard, and it is deliberate —
-            # `symbol_forms` is the one documented way past it, and holds "ah" alone.
+            # `symbol_forms` is the one documented way past it.
             if len(alias) == 1 or alias in unit.symbol_forms:
                 for symbol, multiplier in SI_SYMBOLS.items():
                     add(symbol + alias, unit, multiplier)
@@ -435,6 +436,37 @@ _FILLER = ("whats", "what is", "what", "how much", "tell me", "please", "the", "
            "exactly", "about", "roughly", "hey mr odd ball", "hey mr oddball", "mr odd ball",
            "oddball", "do you know", "can you", "could you", "convert", "change", "express",
            "give me", "work out", "calculate", "value of", "worth of", "equal to", "equals")
+
+
+# Mega and milli are the same letter in two cases, and `_prepare` lowercases everything. So
+# "M" is spelled out here, first, while the case is still there to read.
+#
+# Only units where a capital M can only mean mega. "MM", "MS", "ML" and "MF" are left alone:
+# people write those in capitals for millimeters, milliseconds, milliliters and microfarads.
+_MEGA_UNITS = {"V": "volts", "A": "amps", "W": "watts", "J": "joules", "N": "newtons",
+               "Pa": "pascals", "Wh": "watt hours", "ohm": "ohms", "ohms": "ohms",
+               "Ohm": "ohms", "Ohms": "ohms"}
+_MEGA_RE = re.compile(r"(?<![A-Za-z])M(" + "|".join(sorted(_MEGA_UNITS, key=len, reverse=True))
+                      + r")(?![A-Za-z])")
+
+# Hertz is the exception: "mhz" and "MHZ" are how megahertz gets typed, and a millihertz is
+# rare. Only the exact SI spelling, "mHz", means milli.
+_MEGAHERTZ_RE = re.compile(r"(?<![A-Za-z])mhz(?![A-Za-z])", re.I)
+
+
+def _spell_mega(raw: str) -> str | None:
+    """Write a capital-M prefix out as "mega", or None when the case says nothing.
+
+    "5 MA IN A" is typed with caps lock on, so its M may be either prefix. The two differ by a
+    factor of a billion, so this refuses rather than guesses.
+    """
+    text = re.sub("[\u2126\u03a9]", "ohm", raw)              # the two ohm signs
+    text = re.sub("[\u00b5\u03bc]", "u", text)               # and the two micro signs
+    text = _MEGAHERTZ_RE.sub(
+        lambda m: m.group() if m.group() == "mHz" else "megahertz", text)
+    if _MEGA_RE.search(text) and raw.upper() == raw:
+        return None
+    return _MEGA_RE.sub(lambda m: "mega" + _MEGA_UNITS[m.group(1)], text)
 
 
 def _prepare(raw: str) -> str:
@@ -580,7 +612,11 @@ def convert(raw: str) -> Conversion | None:
 
 
 def _convert(raw: str) -> Conversion | None:
-    text = _numbers_to_digits(_strip_filler(_prepare(raw)))
+    spelled = _spell_mega(raw)
+    if spelled is None:
+        LOG.info("refusing %r: all capitals, so M could be mega or milli", raw)
+        return None
+    text = _numbers_to_digits(_strip_filler(_prepare(spelled)))
     if not text:
         return None
 

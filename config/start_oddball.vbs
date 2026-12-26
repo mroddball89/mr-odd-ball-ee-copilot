@@ -28,8 +28,7 @@
 '  and it would block the rest of startup behind an OK button. Failures go to
 '  data\oddball.log, which is where the .bat already writes and where you would look anyway.
 '
-'  No retry loop. If he fails to start, the answer is in the log, and a script that quietly
-'  restarts a broken process forever is how a real fault becomes invisible.
+'  No retry loop. `tools\keep_alive.py` restarts him after a crash, and gives up after three.
 ' =========================================================================================
 
 Option Explicit
