@@ -309,8 +309,8 @@
   #chatFile { display: none; }
 
   /* ---------- the talk button ----------
-     The wake word's replacement, added 2026-09-23. It is the ONLY way to open the microphone
-     now, so unlike the paperclip it is not allowed to be quiet: it carries the same blue as
+     It is the ONLY way to open the microphone,
+     so unlike the paperclip it is not allowed to be quiet: it carries the same blue as
      Send, because pressing it is a thing you do every turn.
 
      Three states, and each one has to be readable at a glance from across the room — this
@@ -1029,7 +1029,7 @@
   const ZZZ = { x:880, y:190, dx:50, dy:-120, s0:0.55, s1:1.25, rate:0.42, half:43 };
 
   // He boots ASLEEP. `idle` is awake-but-waiting — he blinks, breathes and looks around — so
-  // a rig that opens in it has already spent the change the wake word is supposed to cause,
+  // a rig that opens in it has already spent the change a button press is supposed to cause,
   // and until you speak he looks like he is ignoring you. This is the same reasoning as
   // `mic.resting_state` in config/oddball.toml, applied to the one state the rig has to pick
   // for itself before any server has told it anything: with no orchestrator running, or on the
@@ -1665,13 +1665,9 @@
       // A mode you cannot see is a mode you get stuck in (D5), and the way out is printed ON
       // the chip so it is never something to remember.
       //
-      // **The chip is the way out now, not just a reminder of it.** Quiz mode had two exits
-      // that did not depend on Whisper: the silent-turn counter in `Engine.quiz_heard_nothing`,
-      // and the wake word, which called `Engine.leave_quiz` directly. Switching the wake word
-      // off took the second; setting `conversation_s = 0` took the first, because the counter
-      // can only advance on a turn that ends having heard nothing and no turn re-arms itself
-      // any more. That left one exit — a phrase `base.en` has to transcribe correctly — which
-      // is exactly the trap `leave_quiz`'s own docstring was written against.
+      // **The chip IS the way out, not just a reminder of it.** Otherwise the only exit is a
+      // phrase `base.en` has to transcribe correctly, which is exactly the trap
+      // `Engine.leave_quiz`'s own docstring was written against.
       const chip = $("chatMode");
       if (!chip) return;
       const quiz = m.value === "quiz";
@@ -1729,7 +1725,7 @@
    * The `!talk` guard is for an OLD copy of this page or a test stub, NOT for `?chat=1` being
    * off. The markup is static, so `$("chatTalk")` resolves in every mode; in `?solo=1` the
    * button simply paints nowhere, because `#chat { display: none }` hides the column it is
-   * in. **That means ?solo=1 has no way to start a turn** now the wake word is off — see the
+   * in. **That means ?solo=1 has no way to start a turn by voice** — see the
    * warning `hud/float.py` prints for it.
    *
    * A press that lands while he is thinking or speaking is dropped by
@@ -1881,9 +1877,9 @@
 
     // ---- the talk button
     //
-    // The wake word's replacement. It sends `{"type":"talk"}` and nothing else: the engine owns
-    // the microphone, the VAD and Whisper, and `run_voice._typed_thread` turns this one message
-    // into exactly the two lines a wake detection used to run. Nothing is recorded in the
+    // It sends `{"type":"talk"}` and nothing else: the engine owns
+    // the microphone, the VAD and Whisper, and `_typed_thread` turns this one message
+    // into a call to `start_listening`. Nothing is recorded in the
     // browser — there is no MediaRecorder here, no getUserMedia prompt, and no second audio
     // format to keep in step with `UtteranceRecorder`'s 1280-sample frame.
     const talk = $("chatTalk");

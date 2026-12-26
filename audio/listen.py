@@ -140,7 +140,7 @@ class UtteranceRecorder:
         open. One pause, and the machine interrupts, gives up, and locks the door behind it.
 
         Raising the number globally is the wrong fix for the same reason `max_s`'s docstring
-        gives about the cap: 1.5s is correct for an ordinary turn, and a wake nobody meant
+        gives about the cap: 1.5s is correct for an ordinary turn, and a press nobody meant
         should not hold the microphone for half a minute waiting for a room to speak. So
         `engine/turn.py` raises it only while a quiz question is actually on the table, and
         puts it back in a `finally`.

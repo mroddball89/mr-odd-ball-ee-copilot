@@ -3,7 +3,7 @@
 Module:  verify_rig_link.py
 Purpose: Prove the config validates, and that the bridge and the face agree with each other.
 Author:  LB
-Date:    2026-08-10 (as verify_wake.py; the wake-word checks were removed 2026-12-26)
+Date:    2026-08-10
 
     python tools/verify_rig_link.py
 

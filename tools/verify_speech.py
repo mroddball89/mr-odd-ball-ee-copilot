@@ -13,10 +13,6 @@ passed, non-zero = something is wrong, and every claim is measured rather than a
 Nothing here opens an audio device. `Speaker` takes its sink as an argument and `MicGate`
 takes its clock as one, so playback timing and the gate's tail are driven by stubs — the same
 trick that let step 3 be verified with no microphone attached.
-
-The check that matters most is the last one: every greeting line is synthesised and played
-through the *real* wake model, because a line containing his own name would put him in a loop
-the moment the gate's tail expired.
 """
 
 from __future__ import annotations
@@ -209,8 +205,7 @@ if synth is not None:
               f"{secs:.2f}s for {len(line)} characters")
         # Piper is a VITS model with a stochastic duration predictor: the same text is a
         # slightly different performance every time. Asserted rather than merely noted,
-        # because it is the reason nothing here can compare audio against a golden file,
-        # and the reason the self-wake check below takes several takes of each line.
+        # because it is the reason nothing here can compare audio against a golden file.
         again = synth(line)[0]
         check(again.size != audio.size or not np.array_equal(again, audio),
               "his delivery varies between takes (VITS is stochastic — no golden audio)",
@@ -446,8 +441,7 @@ check(True, "priming is measured, not assumed",
 section("gate")
 
 clock = FakeClock()
-opens = {"n": 0}
-gate = MicGate(on_open=lambda: opens.__setitem__("n", opens["n"] + 1), clock=clock)
+gate = MicGate(clock=clock)
 
 check(gate.is_open(), "the gate is open by default — he can hear before he has ever spoken")
 
@@ -468,11 +462,10 @@ check(shut_while_speaking and shut_at_end and shut_before_tail and shut_within_t
       f"closed through 2.00s of speech + 0.34s of tail, open at 0.36s "
       f"({gate.blocked_frames} frames discarded)")
 
-# Fires once, on the transition — not on every frame after it, which would run the
-# callback continuously.
-gate.is_open(), gate.is_open(), gate.is_open()
-check(opens["n"] == 1, "reopening fires on_open exactly once",
-      f"on_open fired {opens['n']} time(s) across a closure and four is_open() calls")
+discarded = gate.blocked_frames
+check(gate.is_open() and gate.is_open() and gate.is_open() and gate.blocked_frames == discarded,
+      "once reopened it stays open, and nothing more is thrown away",
+      f"{gate.blocked_frames} frames discarded, unchanged across three more is_open() calls")
 
 clock2 = FakeClock()
 gate2 = MicGate(clock=clock2)

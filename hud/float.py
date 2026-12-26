@@ -68,8 +68,8 @@ and does not care whether anyone is", so a second listener is the thing it was b
 it replays the last state on connect, so this window knows where to sit immediately rather than
 at the next transition.
 
-`WS_EX_NOACTIVATE` is set alongside, so he never steals focus. Without it, rising at the wake
-word would take a keystroke out of whatever LB is typing into at the exact moment he starts
+`WS_EX_NOACTIVATE` is set alongside, so he never steals focus. Without it, rising when he
+starts listening would take a keystroke out of whatever LB is typing into at the exact moment he starts
 speaking, which is the worst possible instant to do it.
 
 `--always-on-top` restores the old behaviour.
@@ -515,7 +515,7 @@ class Face(QMainWindow):
     # setting it would win over every `SetWindowPos` below.
     #
     # `SWP_NOACTIVATE` on both, and it is not optional: without it, raising him would steal
-    # keyboard focus from whatever LB is typing into at the moment he says the wake word, which
+    # keyboard focus from whatever LB is typing into at the moment he starts listening, which
     # is the worst possible instant to take a keystroke.
 
     _HWND_TOP = -1
@@ -534,7 +534,7 @@ class Face(QMainWindow):
     # and being visible when you should not be is a smaller failure than being invisible when
     # you should not be.
     ACTIVE_STATES = frozenset({
-        "startle",      # the wake word landed
+        "startle",      # the button was pressed
         "listening",    # taking the question
         "thinking",     # the router and the agent are working
         "speaking",     # Piper is playing
@@ -576,7 +576,7 @@ class Face(QMainWindow):
 
     # `WS_EX_NOACTIVATE` USED TO BE SET HERE AND IS NOT ANY MORE. (2026-08-26.)
     #
-    # It was added to stop him stealing focus when he rises at the wake word, and it did that
+    # It was added to stop him stealing focus when he rises to listen, and it did that
     # perfectly — by making the window **unactivatable**, permanently. A window with that
     # style cannot be given keyboard focus by anything, including a deliberate click, so the
     # chat box could be clicked and could not be typed into. The symptom looked like an input
@@ -748,8 +748,7 @@ class Face(QMainWindow):
             Could not connect to 127.0.0.1: Connection refused
 
         The assistant reported ready, this window started, and port 8765 was not bound until
-        several seconds after that — it binds only after faster-whisper and an onnxruntime
-        wake model have loaded.
+        several seconds after that — it binds only after the speech models have loaded.
 
         `config/oddball-face.desktop` argued that ordering did not matter because *"the rig
         retries its WebSocket every 2s forever"*. That is true and it is not enough: **the page

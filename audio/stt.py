@@ -33,7 +33,7 @@ import numpy as np
 LOG = logging.getLogger("oddball.stt")
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-# Alongside the wake model and the Piper voices: big, re-downloadable, gitignored, and NOT in
+# Like the Piper voices: big, re-downloadable, gitignored, and NOT in
 # the deploy tarball. Keeping it here rather than in ~/.cache means "where did 75MB go" has an
 # answer, and means a box can be made airtight by copying one directory.
 WHISPER_DIR = REPO_ROOT / "models" / "whisper"

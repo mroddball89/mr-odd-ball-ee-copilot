@@ -24,9 +24,7 @@ have an API key in its scrollback. That is a real cost and it is why:
    `engine/core.py` holds it with the machinery that already exists. Set
    `ODDBALL_SCREEN_CONFIRM=0` to make it instant once he is happy with it.
 2. **`ODDBALL_SCREEN=0` turns it off entirely.** A feature that can see the desktop needs an
-   off switch that is not a code edit. It is the last of these flags now — `ODDBALL_GESTURE`
-   went with the camera on 2026-08-29.
-3. **The frame is kept on disk** under `data/screen/`, so what was sent is a file LB can open
+   off switch that is not a code edit. 3. **The frame is kept on disk** under `data/screen/`, so what was sent is a file LB can open
    rather than something he has to take on trust. `KEEP_FRAMES` bounds it; git ignores it.
 
 ## Backends

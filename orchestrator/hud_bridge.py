@@ -34,9 +34,8 @@ All three land on `self.inbound` for the turn loop to drain. A typed question an
 reach the same `Engine.ask()`; an Approve click and a spoken "yes" are the same event. Two
 ways in, one decision path — which is the point of splitting the terminal out of main.py.
 
-`talk` is the newest and the one that replaced a model (2026-09-23). It carries no value: the
-message IS the event, exactly as a wake detection was, and `engine/run_voice.py` turns it into
-the same two lines `on_detect` runs. The microphone, the VAD and Whisper all stay on this side
+`talk` carries no value: the message IS the event, and `start_listening` in the voice loop acts
+on it. The microphone, the VAD and Whisper all stay on this side
 of the socket — the browser records nothing, which is why there is no audio in this protocol.
 """
 
@@ -152,7 +151,7 @@ class HudBridge:
         # Defaults to `sleeping`, and takes the caller's resting state so it cannot disagree
         # with `mic.resting_state`. It was hardcoded to `idle`, which meant a rig connecting
         # before the orchestrator's first broadcast was told he was awake — so he woke up on
-        # connect and then had nothing left to do when the wake word actually fired.
+        # connect and then had nothing left to do when the button was actually pressed.
         self._last_state = {"type": "state", "value": resting_state}
         # What the rig sends back: {"type":"text","value":"..."} for a typed question, and
         # {"type":"approve","value":true|false} for a click on a pending action. Drained by

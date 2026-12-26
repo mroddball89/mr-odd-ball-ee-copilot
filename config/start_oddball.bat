@@ -101,8 +101,7 @@ REM default to a SECOND log at %REPO%\oddball.log; pointing it at the redirect's
 REM writers fight over one file ("Permission denied" at every start).
 REM
 REM So the redirect below is the single writer, deliberately. It is `>>` rather than `>`, so
-REM the file spans sessions - `--replay` segments them by clock rollover, which is what the
-REM 2026-08-31 false-wake accounting did.
+REM the file spans sessions - `--replay` segments them by clock rollover.
 start "" /B cmd /c ""%PY%" "%REPO%\main.py" --voice --log "" --save-captures "%REPO%\captures" >> "%LOGDIR%\oddball.log" 2>&1"
 
 REM --- 2. his face ---------------------------------------------------------------------------

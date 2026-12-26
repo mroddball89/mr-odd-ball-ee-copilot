@@ -294,7 +294,7 @@ _DATE_PHRASES = (
     "which day", "which month", "tell me the date", "tell me the day",
 )
 
-# Ways of telling him to go away — the counterpart to the wake word, and the thing that closes
+# Ways of telling him to go away — the counterpart to `is_wake`, and the thing that closes
 # a conversation. `normalise()` has already dropped apostrophes, so "that's all" arrives as
 # "thats all" and "I'm done" as "im done"; both spellings are listed where it matters.
 #
@@ -342,13 +342,8 @@ _DISMISS_FILLER = frozenset({
 })
 
 
-# The typed equivalent of the wake word. Spoken, waking him is openWakeWord's job and this is
-# never consulted; typed, there is no audio to score, so the phrase has to be matched as text.
-#
-# LB asked for this because the microphone is the weak link — measured 2026-08-19 on the Pi,
-# his wake utterances peaked 0.17-0.28 against a 0.76 threshold and mostly did not fire. Typing
-# is the channel that always works, so it has to be able to do everything the voice can,
-# including the two things that are not questions: waking him and dismissing him.
+# TYPED lines that do what the microphone button does. Nothing listens for these: they are
+# matched as text, in the chat box only, so the keyboard alone can wake him and dismiss him.
 _WAKE_PHRASES = (
     "hey mr odd ball", "hey mister odd ball", "hey mr oddball", "hey oddball",
     "mr odd ball", "mister odd ball", "mr oddball", "oddball", "odd ball",
@@ -446,7 +441,7 @@ _ACK_PHRASES = (
 # a wrong match here is higher than for a greeting, which merely answers the wrong thing.
 #
 # `mr`, `odd` and `ball` are in it because "okay Mr Odd Ball" is an acknowledgement with his
-# name on it, and because `ball.` on its own — a mis-heard fragment of his own wake word — cost
+# name on it, and because `ball.` on its own — a mis-heard fragment of his own name — cost
 # 47.9s twice in this log.
 _ACK_FILLER = frozenset({
     "mr", "odd", "ball", "oddball", "buddy", "man", "dude", "um", "uh", "well", "so",

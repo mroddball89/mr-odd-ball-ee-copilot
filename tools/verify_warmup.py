@@ -247,7 +247,7 @@ def run() -> None:
                            for k in n.func.value.keywords)]
     check(bool(warm_threads),
           "...and start-up starts it in a thread, immediately",
-          "called inline it would delay the wake word by the time it was meant to save")
+          "called inline it would delay the microphone by the time it was meant to save")
     check(all(any(k.arg == "daemon" and k.value.value is True
                   for k in t.func.value.keywords) for t in warm_threads),
           "...as a DAEMON, so it can never hold up shutdown")

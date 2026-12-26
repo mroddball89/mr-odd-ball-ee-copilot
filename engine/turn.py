@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
 Module:  turn.py
-Purpose: One conversational turn — from the wake word to a spoken answer.
+Purpose: One conversational turn — from the button press to a spoken answer.
 Author:  LB
 Date:    2026-08-12 (rebuilt around Engine 2026-08-19)
 
 Kept out of the entry point so that file stays an entry point instead of acquiring a third job.
 
-    wake fires
+    button pressed
       -> startle, state=listening, MIC STAYS OPEN
       -> capture (Silero VAD decides when you stopped talking)
            |- you kept talking  -> transcribe
@@ -19,10 +19,9 @@ Kept out of the entry point so that file stays an entry point instead of acquiri
       -> state=speaking, mic gated, lip-synced
       -> rest
 
-**Why the greeting is conditional.** It used to play on every wake, and the microphone is
-muted while he talks — so "Hey Mr Odd Ball, what time is it?" in one breath was impossible:
-the question landed while he was deaf. His face changing *is* the acknowledgment, which is the
-premise of the whole project. The spoken greeting is now what he does when you wake him and
+**Why the greeting is conditional.** The microphone is muted while he talks, so a
+greeting on every press would swallow a question asked straight after it. His face changing *is* the acknowledgment, which is the
+premise of the whole project. The spoken greeting is now what he does when you press and
 then say nothing, which is the only time it adds anything.
 
 Runs on the speech thread, so it may block. Every rig update crosses back through HudBridge's
@@ -52,12 +51,12 @@ LOG = logging.getLogger("oddball.turn")
 class Timings:
     """Where a turn's seconds went.
 
-    PLAN.md asks for exactly this — "instrument each stage (wake -> STT -> route -> infer ->
+    PLAN.md asks for exactly this — "instrument each stage (press -> STT -> route -> infer ->
     TTS -> audio) and log per turn" — because the exit criterion is a number, and "feels fast"
     is how a number quietly regresses.
     """
 
-    capture_s: float = 0.0        # wake -> you stopped talking (includes the hangover)
+    capture_s: float = 0.0        # press -> you stopped talking (includes the hangover)
     stt_s: float = 0.0
     route_s: float = 0.0
     synth_s: float = 0.0          # measured inside speak(), before the first sample plays
@@ -107,7 +106,7 @@ class Turn:
         gate:       audio.gate.MicGate
         frames:     a callable returning the next 1280-sample frame, or None to abandon.
                     Injected rather than owned so the microphone stays in one place.
-        greeting:   lines to choose from when you wake him and then say nothing.
+        greeting:   lines to choose from when you press and then say nothing.
         gate_tail_s / thinking_state: as configured.
     """
 
@@ -259,7 +258,7 @@ class Turn:
             # And the wait, which matters MORE than the cap does. A raised cap only costs
             # anything on a turn that is genuinely still recording; a raised wait is spent on
             # every ordinary turn that hears nothing at all, so leaving it set would make him
-            # sit in silence for thirty seconds after every false wake for the rest of the day.
+            # sit in silence for thirty seconds after every silent press for the rest of the day.
             if was_wait_s is not None:
                 self._rec.wait_s = was_wait_s
 
@@ -432,9 +431,8 @@ class Turn:
     def answer_typed(self, text: str) -> Timings:
         """Answer a line that was TYPED into the chat panel. No microphone involved.
 
-        The whole point of the typed channel is that it works when the microphone does not —
-        measured on the Pi 2026-08-19, wake utterances peaked 0.17-0.28 against a 0.76
-        threshold. So this path must not reach for audio anywhere, including at a permission
+        The whole point of the typed channel is that it works when the microphone does not,
+        so this path must not reach for audio anywhere, including at a permission
         gate, which is the one place `_answer` does.
         """
         t = Timings()
@@ -540,8 +538,7 @@ class Turn:
         1. **Voice**, because it is instant and it is how LB actually answers.
         2. **A click** on the HUD, which beats voice because it is unambiguous.
 
-        A third channel, a thumbs-up to the camera, was removed 2026-08-29: saying "yes" again
-        is faster, and silence at this gate declines either way.
+        Silence declines.
 
         Returns:
             The answer as text. "" means nothing readable arrived, and `Engine.ask("")`

@@ -787,7 +787,7 @@ check("process_inbox_file" in PA.PERSONA_PROMPT_TEMPLATE,
 # The seam. Everything above proves the endpoint works and the filing works; this proves the
 # assistant actually STARTS the endpoint. Read as source rather than executed, because running
 # `main()` would open a microphone — and a feature that is built and not wired is the failure
-# this repo has already had twice (the typed channel in D6, gesture approval in D20).
+# this repo has already had twice (D6, D20).
 import inspect
 
 import engine.run_voice as RV

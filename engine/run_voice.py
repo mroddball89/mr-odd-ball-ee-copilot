@@ -17,8 +17,7 @@ Flow:  a press of the microphone button in the chat panel
          -> `speaking`, mic gated                 (his mouth driven by the real audio)
          -> back to rest.
 
-The button is the only way in. A wake word did this job until 2026-09-23; docs/DECISIONS.md
-has the measurements that ended it, and `media/charts/2026-09-23-wake-vs-button.svg` the chart.
+The button is the only way in; docs/DECISIONS.md has the measurements behind that choice.
 
 Three threads: the event loop owns the rig link and the timers, the microphone runs in its own
 because sounddevice's read() blocks, and speech runs in a third because playback blocks too —

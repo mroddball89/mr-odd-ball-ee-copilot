@@ -3,7 +3,7 @@
 Module:  mic.py
 Purpose: Microphone capture - 80ms frames of 16kHz mono int16 from a named input device.
 Author:  LB
-Date:    2026-08-10 (as wake.py; the wake-word detector was removed 2026-12-26)
+Date:    2026-08-10
 
     python audio/mic.py                     # list input devices
 """
@@ -26,8 +26,8 @@ FRAME_SAMPLES = 1280
 def ensure_feature_models(framework: str = "onnx") -> Path:
     """Make sure openWakeWord's support files are on disk. Returns the resources directory.
 
-    No wake word is loaded, but `audio/listen.py` uses the Silero VAD that ships with the
-    package, and `download_models` is what fetches it on a fresh machine.
+    `audio/listen.py` uses the Silero voice activity detector that ships with the package, and
+    `download_models` is what fetches it on a fresh machine.
     """
     import openwakeword
 
@@ -37,8 +37,8 @@ def ensure_feature_models(framework: str = "onnx") -> Path:
         return resources
 
     LOG.info("openWakeWord's feature models are missing — downloading once into %s", resources)
-    # A NON-EMPTY list is what stops it also pulling every pre-trained wake word (~10MB we
-    # never load). The feature and VAD models are downloaded unconditionally before that
+    # A NON-EMPTY list is what stops it also pulling ~10MB of models we
+    # never load. The feature and VAD models are downloaded unconditionally before that
     # list is consulted, and no official model name contains this sentinel.
     openwakeword.utils.download_models(model_names=["__features_only__"])
     return resources

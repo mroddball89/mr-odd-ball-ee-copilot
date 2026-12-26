@@ -151,9 +151,9 @@ async def run() -> None:
                     "pendingCmd", "btnApprove", "btnDeny", "chatForm", "chatInput", "chatTalk"):
         check(f'id="{element}"' in rig, f"the rig has the {element!r} element the script writes")
 
-    # Quiz mode's escape hatch, and it has to be a BUTTON. `Engine.leave_quiz` has two callers,
-    # and Stage 26 removed the reach of both: `quiz_heard_nothing`'s silent-turn counter needs a
-    # turn to re-arm itself (`conversation_s` is now 0) and the wake word is gone. A chip that only NAMES the exit phrase leaves quiz mode with one exit, and that exit
+    # Quiz mode's escape hatch, and it has to be a BUTTON. `quiz_heard_nothing`'s silent-turn
+    # counter needs a turn to re-arm itself, and `conversation_s` is 0. A chip that only NAMES
+    # the exit phrase leaves quiz mode with one exit, and that exit
     # a phrase `base.en` has to transcribe correctly — which is what `leave_quiz`'s own docstring
     # calls the trap it exists to prevent.
     check('<button id="chatMode"' in rig,
@@ -168,7 +168,7 @@ async def run() -> None:
 
     check('type: "talk"' in rig or '"type": "talk"' in rig,
           "the rig sends a press of the microphone button as 'talk'",
-          "this replaced the wake word on 2026-09-23 — if the rig stops sending it there is no "
+          "if the rig stops sending it there is no "
           "way left to open the microphone at all")
 
     turn_src = (Path(__file__).resolve().parents[1] / "engine" / "turn.py").read_text(encoding="utf-8")

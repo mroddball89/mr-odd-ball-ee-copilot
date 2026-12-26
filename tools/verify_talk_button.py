@@ -409,10 +409,8 @@ def main() -> int:
     section("7. quiz mode has a way out that is not a microphone")
     # =====================================================================================
     #
-    # `Engine.leave_quiz` had exactly two callers: `quiz_heard_nothing`'s silent-turn counter,
-    # which can only advance on a turn that ends having heard nothing, and `on_detect`, the wake
-    # word. Switching the wake word off took the second; `conversation_s = 0.0` took the first,
-    # because no turn re-arms itself any more. That left one exit — a phrase `base.en` has to
+    # `quiz_heard_nothing`'s silent-turn counter cannot advance while `conversation_s = 0.0`,
+    # because no turn re-arms itself. That leaves one spoken exit — a phrase `base.en` has to
     # transcribe correctly — which is the exact trap `leave_quiz`'s docstring was written
     # against: "the way out that does not depend on being heard correctly."
 

@@ -36,8 +36,8 @@ import numpy as np
 
 LOG = logging.getLogger("oddball.say")
 
-# Relative voice paths in config/oddball.toml are anchored here, not at the CWD — the same
-# rule as the wake model, and for the same reason: an ssh session starts in System32.
+# Relative voice paths in config/oddball.toml are anchored here, not at the CWD — because
+# the working directory depends on how he was started.
 REPO_ROOT = Path(__file__).resolve().parents[1]
 VOICES_DIR = REPO_ROOT / "voices"
 

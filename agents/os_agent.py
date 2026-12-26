@@ -361,13 +361,8 @@ def run_os_agent(query: str) -> str:
     Deliberately NOT the path the voice loop takes. It still reads stdin, which is correct for
     a terminal session and impossible everywhere else.
 
-    ## The camera was here, and was removed 2026-08-29
-
-    A thumbs up used to count as the `y`. It worked and it is gone, along with the rest of the
-    gesture system: approval is voice or keyboard now, everywhere. Nothing about the REVIEW
-    changed when it left, because the camera was never part of it — the blocklist in
-    `tools/os_controller.py` runs regardless of how approval arrives, and the exact command is
-    printed before the question is asked. A gesture only ever replaced the keystroke.
+    The blocklist in `tools/os_controller.py` runs regardless of how approval arrives, and the
+    exact command is printed before the question is asked.
     """
     proposed = propose_os_action(query)
     if proposed.pending is None:

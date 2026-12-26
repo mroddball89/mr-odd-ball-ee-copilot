@@ -249,7 +249,7 @@ section("4. Approve/Deny holds the decision on screen until the click is on the 
   check(h.cards.some((c) => c.kind === "error"), "and says the click did not reach him");
 }
 
-/* --------------------------------------------- 5. the talk button, the wake word's heir */
+/* --------------------------------------------- 5. the talk button */
 
 section("5. the talk button opens the microphone, and says so when it cannot");
 {
@@ -261,7 +261,7 @@ section("5. the talk button opens the microphone, and says so when it cannot");
         "a press sends exactly one {type:'talk'} message",
         `got ${JSON.stringify(a.sent)}`);
   // No value, no audio, no second format to keep in step with UtteranceRecorder's frame size.
-  // The message IS the event, exactly as a wake detection was.
+  // The message IS the event.
   check(a.sent[0] && !("value" in a.sent[0]),
         "and it carries no payload — the engine owns the microphone, not the browser",
         `got ${JSON.stringify(a.sent[0])}`);

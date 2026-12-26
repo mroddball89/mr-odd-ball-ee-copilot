@@ -136,11 +136,7 @@ media/data/*.raw.csv
 # a redacted CSV that is committed and a *.raw.csv that is not.
 data/router_gym_corpus.jsonl
 
-# Leftover wake-word clips of LB speaking in his own house. The feature is gone; if the clips
-# are still on this machine they must never be published.
-tests/fixtures/wake/**/*.wav
-
-# The same rule, same session, same reasoning: the sleep-phrase and near-miss command clips
+# Voice recordings are personal and must never be published: the sleep-phrase and near-miss command clips
 # recorded on 2026-09-06/07 are LB saying "go to sleep", "goodnight", "that's all" and a set of
 # deliberate near-misses in his own house. None are tracked, so a fresh clone has to record its
 # own before `tools/verify_stt.py`'s optional real-voice check can run.
@@ -154,6 +150,3 @@ tests/fixtures/commands/**/*.wav
 
 # Stderr captures: progress bars, not source.
 *.err
-
-# Wake-word training data, if anybody ever brings it back.
-training/

@@ -1,28 +1,21 @@
 #!/usr/bin/env python3
 """
 Module:  gate.py
-Purpose: Half-duplex mic gating — stop Mr Odd Ball waking himself on the sound of his own voice.
+Purpose: Half-duplex mic gating — stop Mr Odd Ball recording the sound of his own voice.
 Author:  LB
 Date:    2026-08-11
 
-He speaks through a speaker that his microphone can hear. Without a gate, "Hey Mr Odd Ball"
-coming out of his own mouth is indistinguishable from LB saying it, and any greeting containing
-his name would put him in a loop.
+He speaks through a speaker that his microphone can hear. Without a gate, his own answer is
+captured as LB's next question.
 
 This is the deliberate, guaranteed-working half of the echo problem (PLAN.md Phase 0, D11):
 **mute capture while he talks, plus a short tail.** Acoustic echo cancellation — which would
 allow interrupting him mid-sentence — is the better answer and is explicitly deferred; it needs
 a stable clock domain (D25) and measurement that has not happened yet.
 
-Two rules, and the second is the one that is easy to get wrong:
-
-1. While gated, the caller must **keep pulling frames from the microphone and stop feeding
-   them to the detector.** Stopping the pull backs up PortAudio's buffer and produces input
-   overflows, which look like a broken microphone.
-2. On reopening, the detector must be **reset**. openWakeWord's frontend holds a rolling
-   buffer several frames deep, so the tail of his own sentence is still inside the model at
-   the moment the gate opens — it would score, and fire, after the gate was already shut for
-   it. This is the same failure that made a single utterance re-trigger in step 3.
+While gated, the caller must **keep pulling frames from the microphone and throw them away.**
+Stopping the pull backs up PortAudio's buffer and produces input overflows, which look like a
+broken microphone.
 """
 
 from __future__ import annotations
@@ -39,23 +32,14 @@ class MicGate:
     """A one-way valve on the microphone, open by default.
 
     Args:
-        on_open: called once each time the gate reopens, from whichever thread noticed.
-                 This is where the detector gets reset — see rule 2 above. It is a plain
-                 public attribute because the detector is usually built after the gate;
-                 assigning `gate.on_open = detector.reset` later is expected.
-        clock:   monotonic seconds source; injectable so the verifier can test the tail
-                 without sleeping through it.
+        clock: monotonic seconds source; injectable so the verifier can test the tail
+               without sleeping through it.
 
     Thread-safe: `close()` is called from the speech thread and `is_open()` from the mic
     thread, which are the only two threads in the program that touch it.
     """
 
-    def __init__(
-        self,
-        on_open: Callable[[], None] | None = None,
-        clock: Callable[[], float] = time.monotonic,
-    ) -> None:
-        self.on_open = on_open
+    def __init__(self, clock: Callable[[], float] = time.monotonic) -> None:
         self._clock = clock
         self._lock = threading.Lock()
         self._closed = False
@@ -83,26 +67,21 @@ class MicGate:
                 self._reopen_at = self._clock() + tail_s
 
     def is_open(self) -> bool:
-        """True if audio should reach the detector.
+        """True if audio should be passed on.
 
-        Evaluates the pending reopen, so `on_open` fires exactly once per closure, on the
-        first call after the tail expires. Callers poll this once per frame.
+        Evaluates the pending reopen, so the gate opens on the first call after the tail
+        expires. Callers poll this once per frame.
         """
-        fire = False
         with self._lock:
             if not self._closed:
                 return True
             if self._reopen_at is not None and self._clock() >= self._reopen_at:
                 self._closed = False
                 self._reopen_at = None
-                fire = True
-            else:
-                self.blocked_frames += 1
-                return False
-        if fire and self.on_open is not None:
-            LOG.debug("mic gate open (%d frames discarded)", self.blocked_frames)
-            self.on_open()
-        return True
+                LOG.debug("mic gate open (%d frames discarded)", self.blocked_frames)
+                return True
+            self.blocked_frames += 1
+            return False
 
     def speaking(self, tail_s: float) -> "_Speaking":
         """Context manager: closed for the duration of the block, reopening `tail_s` after.

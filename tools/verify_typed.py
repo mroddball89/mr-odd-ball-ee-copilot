@@ -12,14 +12,9 @@ No audio, no model, no key. Pure string matching, which is all the typed control
 
 ## Why the typed channel has to carry wake and sleep too
 
-Spoken, waking him is openWakeWord's job and dismissal is `instant._is_dismissal`'s. Typed,
-there is no audio to score — so both have to be matched as text or they simply do not exist on
-that channel.
-
-That is not symmetry for its own sake. Measured on the Pi 2026-08-19, LB's wake utterances
-peaked **0.17-0.28 against a 0.76 threshold** and mostly did not fire, and what did get through
-transcribed as nonsense. Typing is the channel that works when the microphone does not, so it
-has to be able to do everything the voice can, including the two things that are not questions.
+Typing is the channel that works when the microphone does not, so it has to be able to do
+everything the button and the voice can, including the two things that are not questions:
+opening the microphone and dismissing him. Both are matched as text. Nothing listens for them.
 
 ## Section 3 is the one that bites
 

@@ -1999,9 +1999,8 @@ class Engine:
         **This deliberately keeps the conversation window open on an UNANSWERED turn**, which
         the rule in `turn_finished` exists to forbid, so the exception has to argue for itself.
 
-        That rule is there because *a false wake captures silence, and without it one of them
-        would hold the microphone open indefinitely by re-triggering itself.* **A quiz session
-        cannot be opened by a false wake.** It is entered by an utterance that was heard,
+        That rule is there because a silent room would otherwise hold the microphone open
+        indefinitely. **A quiz session cannot be opened by silence.** It is entered by an utterance that was heard,
         found credible, routed, and answered with a question. The silence here is a question
         being worked on, not a room that made a noise.
 
@@ -2158,7 +2157,7 @@ class Engine:
         return Response(speech=f"{line} Back to normal.", route="quiz", raw=line)
 
     def leave_quiz(self) -> None:
-        """Break the lock from outside — the wake word's escape hatch.
+        """Break the lock from outside — the escape hatch.
 
         A mode you cannot see is a mode you get stuck in, and a mode whose only exit is a
         transcript is one `tiny.en` can trap you in. This is the way out that does not depend

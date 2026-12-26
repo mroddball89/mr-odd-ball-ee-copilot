@@ -655,7 +655,7 @@ def _sections(workspace: Path, probe: bool, probe_pacing: bool = False) -> None:
 
     # The one that would be a silent bug: an exception out of the recorder must still restore.
     # A raised wait left raised is a microphone that sits in silence for thirty seconds after
-    # every false wake for the rest of the session.
+    # every silent press for the rest of the session.
     rec = _Rec()
     rec.feed = _boom
     try:
