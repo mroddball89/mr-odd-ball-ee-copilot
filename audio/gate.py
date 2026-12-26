@@ -82,12 +82,6 @@ class MicGate:
             if self._closed:
                 self._reopen_at = self._clock() + tail_s
 
-    def open_now(self) -> None:
-        """Reopen immediately, firing `on_open`. Mainly for shutdown paths."""
-        with self._lock:
-            self._reopen_at = self._clock()
-        self.is_open()
-
     def is_open(self) -> bool:
         """True if audio should reach the detector.
 

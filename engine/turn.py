@@ -38,7 +38,6 @@ threadsafe wrappers, exactly as before.
 from __future__ import annotations
 
 import logging
-import queue
 import random
 import threading
 import time
@@ -59,10 +58,6 @@ LOG = logging.getLogger("oddball.turn")
 # one is now `orchestrator/classify_yes.is_yes` while the outer two are `Engine`'s. What is
 # left in this file is `_answer`, which captures the reply and hands it straight back to the
 # Engine. One place decides what a "yes" does; this file only supplies the ears.
-
-# End of the sentence queue. A sentinel object rather than None, because None is a legitimate
-# thing for a buggy producer to push and the two must not be confused.
-_DONE = object()
 
 
 @dataclass
@@ -134,7 +129,6 @@ class Turn:
     def __init__(self, recorder: UtteranceRecorder, transcriber, engine, speaker, bridge,
                  gate, frames, greeting: list[str], gate_tail_s: float,
                  thinking_state: str = "thinking", save_dir: "Path | None" = None,
-                 stall_phrase: str = "",
                  capturing: "threading.Event | None" = None,
                  drain=None, dictation_max_s: float = 0.0,
                  wake_tail_s: float = 0.0, quiz_wait_s: float = 0.0,
@@ -166,15 +160,6 @@ class Turn:
         self._gate_tail_s = gate_tail_s
         self._thinking = thinking_state
         self._save_dir = save_dir
-        # Empty by default. D31 introduced a stall phrase to hide a cloud round trip that was
-        # ASSUMED slow; measured 2026-08-13 it was 0.66-0.72s, so speaking a stall line made
-        # the exchange longer rather than shorter.
-        #
-        # The merge may have changed that arithmetic and it has not been remeasured: a turn now
-        # costs a router call PLUS an agent call, and D3's model split put routing on flash-lite
-        # at ~890ms. If a HARDWARE or FIRMWARE turn lands past ~2.5s, this is the knob — set it
-        # in config and measure the perceived wait, not the total.
-        self._stall = stall_phrase
         # Set for exactly as long as `_capture` is reading, so the microphone thread knows the
         # difference between "a turn is running" and "he is listening right now". Optional, so
         # a harness can build a Turn without one and the behaviour is what it always was.
@@ -371,61 +356,6 @@ class Turn:
         self._bridge.set_mouth(0.0)
         timings.synth_s = synth_started[0]
         timings.speak_s = time.monotonic() - t0
-
-    def _say_streaming(self, produce, timings: Timings) -> None:
-        """Speak sentences as a brain produces them, instead of waiting for the whole reply.
-
-        `produce(emit)` runs on a worker thread and calls `emit(sentence)` as each sentence
-        closes. This is the entire point of streaming: Piper starts on sentence one while the
-        model is still generating sentence two, which is what turns a 4s reply into a ~1s wait.
-
-        Two things here are load-bearing:
-
-        **The mic gate is held across the WHOLE utterance, not per sentence.** Releasing it
-        between sentences would open the microphone in the gaps while he is plainly still
-        talking, and he can wake himself — D28 measured self-wake as unreachable on the WI-4's
-        quiet speaker, but the Bose is much louder and that measurement has never been redone.
-
-        **`synth_s` is taken from the FIRST sentence only.** It is the delay LB experiences;
-        later sentences are him already talking.
-        """
-        sentences: "queue.Queue" = queue.Queue()
-
-        def worker() -> None:
-            try:
-                produce(sentences.put)
-            except Exception:                                          # noqa: BLE001
-                LOG.exception("the brain failed mid-answer")
-            finally:
-                sentences.put(_DONE)     # in a finally, or a crash hangs the speech thread
-
-        threading.Thread(target=worker, name="brain", daemon=True).start()
-
-        t0 = time.monotonic()
-        synth_started = [0.0]
-        spoken = 0
-
-        def on_start() -> None:
-            if spoken == 0:
-                synth_started[0] = time.monotonic() - t0
-
-        self._bridge.set_state("speaking")
-        with self._gate.speaking(self._gate_tail_s):
-            while True:
-                item = sentences.get()
-                if item is _DONE:
-                    break
-                if not str(item).strip():
-                    continue
-                self._speaker.speak(str(item), on_envelope=self._bridge.set_mouth,
-                                    on_start=on_start)
-                spoken += 1
-        self._bridge.set_mouth(0.0)
-        timings.synth_s = synth_started[0]
-        timings.speak_s = time.monotonic() - t0
-        if not spoken:
-            timings.extras.append("nothing spoken")
-
 
     def _silence_line(self, attempt: int) -> "str | None":
         """What to say when a capture came back silent — or None to say nothing and stop.

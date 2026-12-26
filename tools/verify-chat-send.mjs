@@ -126,6 +126,8 @@ class FakeSocket {
 function newHarness() {
   const els = new Map();
   const cards = [], transcript = [], states = [];
+  const timers = new Map();      // held, never run by the clock: a check fires them by hand
+  let nextTimer = 1;
   const ctx = {
     WebSocket: FakeSocket,
     LINK_RETRY_MS: 2000,
@@ -134,6 +136,8 @@ function newHarness() {
     fetch: async () => ({ ok: true, json: async () => ({ ok: true, filename: "x.pdf" }) }),
     FormData: class { append() {} },
     console,
+    setTimeout: (fn) => { timers.set(nextTimer, fn); return nextTimer++; },
+    clearTimeout: (id) => { timers.delete(id); },
     $: (id) => { if (!els.has(id)) els.set(id, makeEl(id)); return els.get(id); },
     setState: (name) => states.push(name),
     chatMessage: (m) => {
@@ -144,7 +148,7 @@ function newHarness() {
   vm.createContext(ctx);
   vm.runInContext(WIRING, ctx, { filename: "face-preview.html#wireChat" });
   return {
-    ctx, cards, transcript, states,
+    ctx, cards, transcript, states, timers,
     el: ctx.$,
     connect(name) { const ws = new FakeSocket(name); ctx.wireChat(ws); return ws; },
     type(text) {
@@ -317,6 +321,17 @@ section("5. the talk button opens the microphone, and says so when it cannot");
   h.ctx.talkButtonState("excited");
   check(h.el("chatTalk").disabled === false,
         "an unrecognised state leaves the button usable rather than trapping it");
+}
+
+{
+  // A press the engine never acknowledges must stop claiming the microphone, and say so.
+  const h = newHarness();
+  h.connect("A");
+  h.el("chatTalk").click();
+  check(h.timers.size === 1, "a press starts one acknowledgement timer");
+  for (const fire of [...h.timers.values()]) fire();
+  check(!h.el("chatTalk").classes.has("live") && h.cards.some((c) => c.kind === "error"),
+        "an unanswered press drops the live state and shows an error card");
 }
 
 /* ---------------------------------------------------------------------- verdict */

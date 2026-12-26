@@ -663,7 +663,6 @@ async def main(argv: list[str] | None = None) -> int:
             greeting=speech_cfg["greeting"],
             gate_tail_s=speech_cfg["gate_tail_s"],
             save_dir=Path(args.save_captures) if args.save_captures else None,
-            stall_phrase=cfg.get("brain", {}).get("stall_phrase", ""),
             capturing=capturing,
             drain=drain_frames,
             # Absent from an older config file means 0.0, which leaves the cap alone — so a

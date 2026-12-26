@@ -297,9 +297,6 @@ UNITS: tuple[Unit, ...] = (
     Unit("byte", "data", 8.0, "byte", "bytes", ("byte", "bytes"), prefixable=True),
 )
 
-_BY_KEY: dict[str, Unit] = {u.key: u for u in UNITS}
-
-
 # --------------------------------------------------------------------------------------
 # Matching a unit in text.
 # --------------------------------------------------------------------------------------

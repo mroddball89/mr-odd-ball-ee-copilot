@@ -42,7 +42,6 @@ missing, never guessed. Nothing here reports a number it did not read.
 from __future__ import annotations
 
 import logging
-import os
 import platform
 import shutil
 import socket

@@ -76,26 +76,6 @@ _SCHEMA: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
         # which the page is reachable from the LAN but its paperclip is not.
         ("upload_port", int, lambda v: 1 <= v <= 65535, "must be a valid port"),
     ],
-    "brain": [
-        ("enabled",      bool,         lambda v: True,          ""),
-        ("model",        str,          lambda v: bool(v),       "must be a path to a .gguf"),
-        ("binary",       str,          lambda v: bool(v),       "must be a path to llama-server"),
-        ("port",         int,          lambda v: 1 <= v <= 65535, "must be a valid port"),
-        # Four cores on the Pi 5. Upper bound catches a value typed as a core count on a
-        # bigger machine, which oversubscribes and measures SLOWER, not faster.
-        ("threads",      int,          lambda v: 1 <= v <= 16,  "must be in [1, 16]"),
-        # 4096 holds the persona plus a conversation. Below ~1024 the persona alone would not
-        # fit and every reply would be truncated with no obvious cause.
-        ("ctx",          int,          lambda v: 512 <= v <= 32768, "must be in [512, 32768]"),
-        ("max_tokens",   int,          lambda v: 16 <= v <= 2048, "must be in [16, 2048]"),
-        ("temperature",  (int, float), lambda v: 0 <= v <= 2,   "must be in [0, 2]"),
-        # 0 disables the idle timer. An upper bound of a day, because "never reset" should be
-        # spelled 0 rather than reached by typing a big number.
-        ("idle_reset_s", (int, float), lambda v: 0 <= v <= 86400, "must be in [0, 86400] seconds"),
-        ("prewarm",      bool,         lambda v: True,          ""),
-        # Empty means no stall phrase, which is the default — see D31 and turn.py.
-        ("stall_phrase", str,          lambda v: True,          ""),
-    ],
 }
 
 # Keys that are VALIDATED IF PRESENT, and simply absent-means-default if not.
@@ -152,9 +132,9 @@ _OPTIONAL: dict[str, list[tuple[str, type | tuple, Any, str]]] = {
 }
 
 # `bool` is a subclass of `int`, so load_config() rejects a bool anywhere an int is wanted.
-# These two keys genuinely ARE booleans, so they are exempted by name rather than by loosening
-# the check for everything.
-_REAL_BOOLS = {("brain", "enabled"), ("brain", "prewarm"), ("quiz", "commit_required")}
+# This key genuinely IS a boolean, so it is exempted by name rather than by loosening the
+# check for everything.
+_REAL_BOOLS = {("quiz", "commit_required")}
 
 
 def load_config(path: str | Path = DEFAULT_CONFIG) -> dict:

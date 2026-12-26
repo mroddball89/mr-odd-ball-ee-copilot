@@ -109,14 +109,6 @@ class FakeRunner:
         return subprocess.CompletedProcess(argv, self._rc, "", self._err)
 
 
-def fake_which(installed: set[str]):
-    """A `shutil.which` that only knows about `installed`."""
-    def _which(name, path=None):
-        base = Path(name).name
-        return f"/usr/bin/{base}" if base in installed else None
-    return _which
-
-
 # --- fixtures ----------------------------------------------------------------------------
 # Mirrors of real entries from the Pi, including the two awkward ones: a reverse-DNS id
 # The fixture Start Menu.
@@ -1064,7 +1056,7 @@ def s7_start_menu() -> None:
     import tempfile
 
     from tools.app_catalogue import (EXCLUDED_FOLDERS, SESSION_ENDING_WIN, load_start_menu,
-                                     parse_shortcut, shortcut_target, start_menu_dirs)
+                                     shortcut_target, start_menu_dirs)
 
     section("7. the Windows backend — the Start Menu is the desktop-entry database")
 

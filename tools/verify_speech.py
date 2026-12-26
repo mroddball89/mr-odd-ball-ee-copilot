@@ -335,7 +335,6 @@ class LaggyStream(_NullStream):
 
 slow = SlowSynth()
 order: list[str] = []
-t_call = time.monotonic()
 Speaker(synth=slow, open_stream=lambda _sr: _NullStream()).speak(
     "hello", on_envelope=lambda _v: order.append("mouth"), on_start=lambda: order.append("start"))
 # Cause 1: the caller enters `speaking` before synthesis finishes, so the rig runs its

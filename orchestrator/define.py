@@ -70,8 +70,6 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass
 
-from orchestrator.formulas import _has_phrase
-
 __all__ = ["Term", "TERMS", "look_up", "keys", "subjects"]
 
 

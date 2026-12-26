@@ -133,10 +133,6 @@ class Response:
     pending: Pending | None = None
     raw: str = ""
 
-    @property
-    def is_gated(self) -> bool:
-        return self.pending is not None
-
     def to_dict(self) -> dict:
         return {
             "speech": self.speech,

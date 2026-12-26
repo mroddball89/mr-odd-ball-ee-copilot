@@ -401,7 +401,6 @@ _FALLBACKS = {
 
 def main(argv: list[str] | None = None) -> int:
     import argparse
-    import json
     import sys
 
     ap = argparse.ArgumentParser(description="split an agent reply (debug CLI)")

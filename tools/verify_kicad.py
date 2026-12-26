@@ -464,7 +464,8 @@ if imported:
     check("SPOKEN:" in HA.HARDWARE_PROMPT_TEMPLATE,
           "the prompt still ends with the SPOKEN instruction (section 9 depends on it)")
     check("gemini" not in HA.HARDWARE_PROMPT_TEMPLATE.lower()
-          and "AGENT_MODEL" in Path(HA.__file__).read_text(encoding="utf-8"),
+          and "build_agent_llm(" in Path(HA.__file__).read_text(encoding="utf-8")
+          and "gemini-" not in Path(HA.__file__).read_text(encoding="utf-8").lower(),
           "the model name comes from engine/models.py, not hardcoded (D3: quota is per model)")
 
     # The truncation helper is on the summary path; a mangled f-string here silently drops the

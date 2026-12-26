@@ -62,7 +62,7 @@ import re
 from dataclasses import dataclass
 from typing import Callable
 
-from orchestrator.formulas import UNSPEAKABLE, unspeakable
+from orchestrator.formulas import unspeakable
 
 __all__ = ["Speakable", "extract", "verify", "make_speakable", "MAX_WORDS"]
 

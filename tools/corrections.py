@@ -82,7 +82,7 @@ if __package__ in (None, ""):                                          # pragma:
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from orchestrator.instant import _has, _is_bare, normalise
+from orchestrator.instant import _is_bare, normalise
 
 LOG = logging.getLogger("oddball.correct")
 
