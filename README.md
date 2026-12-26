@@ -11,7 +11,6 @@ allows everything.
 
 > The `v0-terminal` tag is the engine as it ran in the terminal, before the voice, personality
 > and animated face were merged in. It is kept so the original is always recoverable.
-> Work happens on the `oddball-integration` branch.
 
 ## Status — 2026-12-26
 

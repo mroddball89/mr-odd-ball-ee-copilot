@@ -19,7 +19,7 @@ runs. The Raspberry Pi he ran on until 2026-08-26 is retired.
 | OS | Windows 11 Home 10.0.26200 |
 | Python | **3.12.10** |
 | Repo | `C:\Users\user\OneDrive\Desktop\EE_copilot_project\MR_ODD_BALL` |
-| Branch | `oddball-integration` |
+| Branch | `main` |
 
 This box runs Python 3.12.10 because that is what is installed; nothing in `requirements.txt`
 objects to 3.13.
