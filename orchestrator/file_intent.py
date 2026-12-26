@@ -38,7 +38,7 @@ sentence is generated from the RESULT of a move rather than in place of one.
 
 So this is a pure function of a string, injected into `orchestrator.instant.Router` as a
 planner, exactly as `launch_intent` is. It decides WHAT was asked for and never files anything;
-`engine/core.py::_file_turn` does that, and says only what actually happened.
+`engine/file_mode.py::_file_turn` does that, and says only what actually happened.
 
 Free, too — a filing used to cost a router call plus an agent call, and now costs neither.
 

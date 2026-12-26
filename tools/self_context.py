@@ -83,7 +83,7 @@ MAX_CHARS = 6_000
 # **Module state rather than an argument, deliberately.** The alternative is a `question`
 # parameter threaded through `format_memory_for_llm()` and into all seven agents' prompt
 # construction — seven edits, and the eighth agent forgets. `Engine.ask()` sets this once at the
-# top of a turn and the engine answers exactly one turn at a time (`run_voice._typed_thread`
+# top of a turn and the engine answers exactly one turn at a time (`Conversation._typed_thread`
 # guards that with `in_turn`), so there is no interleaving to get wrong.
 #
 # It is a hint that improves relevance, never a correctness requirement: stale or empty, the

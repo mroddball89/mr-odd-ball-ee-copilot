@@ -197,7 +197,7 @@ def warm() -> None:
 
     `get_embeddings` is lazy, which is right — a session that never asks a datasheet question
     should not pay for torch. But the first one that does pays all of it, **on the answer
-    path**, and `engine/core._corpus_route` sits in the FREE tier in front of the router:
+    path**, and `engine/free_routes._corpus_route` sits in the FREE tier in front of the router:
 
         12:03:23  loading the embedding model (all-MiniLM-L6-v2)
         12:03:34  route 'Nothing go to sleep.' -> persona

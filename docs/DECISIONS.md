@@ -3666,7 +3666,7 @@ and no setting ever answered more than half of LB's real calls (D57).
 
 **What is kept.** openWakeWord stays installed, only for the Silero speech detector it ships with.
 The charts, data and plot scripts behind D56 and D57 stay in `media/`. Everything deleted is in git
-history at `66cb037`.
+history at `8168220`.
 
 **The threshold, in short.** It was set, raised and reverted six weeks running, ending at 0.20 on a
 model retrained on LB's room. Retraining removed the false wakes and did not make him hear LB.
@@ -3675,3 +3675,36 @@ model retrained on LB's room. Retraining removed the false wakes and did not mak
 `PLAN.md`, `SPEECH.md`, `STT.md`, `PI.md`, `RIG-NOTES.md`, `config/oddball.service` and
 `orchestrator/classify.py`. They belonged to the Pi or the standalone assistant and are left as
 written. History removed from code comments is in [COMMENT_HISTORY.md](COMMENT_HISTORY.md).
+
+## D60 — The two largest files are split, and nothing he does changes
+
+**2026-12-26.** `engine/core.py` was 2,261 lines and `engine/run_voice.py` was 955, most of it one
+function.
+
+| File | Lines | What it holds |
+|---|---:|---|
+| `engine/core.py` | 605 | `ask()`, the paid router, dispatch and the permission gate |
+| `engine/free_routes.py` | 219 | answers that need no paid model call |
+| `engine/note_mode.py` | 340 | the notebook |
+| `engine/file_mode.py` | 111 | filing uploads |
+| `engine/quiz_mode.py` | 462 | running a quiz |
+| `engine/quiz_session.py` | 343 | the quiz's phrases, state and question cards |
+| `engine/learning.py` | 172 | recording failures, slow turns and corrections |
+| `engine/failures.py` | 114 | what he says when a turn fails |
+| `engine/turn_state.py` | 72 | `Turnlog` and `NoteDraft` |
+| `engine/run_voice.py` | 406 | builds the parts and starts them |
+| `engine/conversation.py` | 368 | who owns the microphone, and the typed channel |
+| `engine/voice_threads.py` | 211 | the microphone, turn and speech loops |
+| `engine/voice_options.py` | 82 | the command line and the log file |
+
+**`Engine` is still one class.** The modes are mixins, because they share `mode`, `quiz`, `pending`
+and `note_draft`, and because the harnesses replace methods on `core.Engine`. `router_agent` stays
+in `core.py` for the same reason: the harnesses replace it there.
+
+**`Conversation` is a real class.** It was a set of functions nested in `main()`, sharing variables,
+so it could only be checked by reading its source. `tools/verify_conversation.py` now drives it, and
+goes red for each of five faults put into it on purpose.
+
+**How it was proven.** The moved functions were compared with the originals as syntax trees: no
+code difference in the engine, and in the voice loop almost only variables that became attributes.
+Then every harness, and a real start that took a typed line and a button press.

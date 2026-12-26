@@ -775,7 +775,7 @@
 <aside id="chat">
   <div id="chatHead">
     <span>Mr Odd Ball</span>
-    <!-- Clickable. See `_QUIZ_EXITS` in engine/core.py and the mode handler below: this is the
+    <!-- Clickable. See `_QUIZ_EXITS` in engine/quiz_session.py and the mode handler below: this is the
          exit that does not go through a microphone. -->
     <button id="chatMode" type="button" hidden></button>
     <span id="chatRoute">—</span>
@@ -1729,7 +1729,7 @@
    * warning `hud/float.py` prints for it.
    *
    * A press that lands while he is thinking or speaking is dropped by
-   * `engine/run_voice.py::hand_back`, deliberately, so a stale press cannot open the microphone
+   * `engine/conversation.py::hand_back`, deliberately, so a stale press cannot open the microphone
    * seconds after the question it was meant for. A button that looks armed and silently does
    * nothing is the exact shape of this file's own reconnect bug; so it says so instead. */
   function talkButtonState(next) {
@@ -1856,7 +1856,7 @@
     //
     // It sends the exit as ordinary `{"type":"text"}` rather than inventing a message type, for
     // the reason the paperclip gives a few blocks down: what makes anything happen here is the
-    // message a typed question already sends, and `engine/core._is_quiz_exit` matches "exit
+    // message a typed question already sends, and `engine/quiz_session._is_quiz_exit` matches "exit
     // quiz" exactly. Typed, there is no transcription to get wrong — which is the entire point
     // of having this control at all.
     const chip = $("chatMode");
@@ -1912,7 +1912,7 @@
     // The file goes over HTTP to engine/server.py, and then a SENTENCE goes over this socket.
     // That split is the whole design: the upload is a file transfer and belongs on a POST, but
     // what makes anything happen is the same `{"type":"text"}` message a typed question sends,
-    // so an upload arrives at run_voice.py's typed channel and reaches Engine.ask() by the one
+    // so an upload arrives at the typed channel and reaches Engine.ask() by the one
     // path everything else already uses. No new inbound message type, no new drain loop, and
     // the router decides where the file belongs the same way it decides everything else.
     const clip = $("chatClip"), picker = $("chatFile");

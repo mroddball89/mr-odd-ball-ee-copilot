@@ -556,7 +556,7 @@ def s8_engine() -> None:
         # `orchestrator/instant.py` matched dismissals from the day it was written and its
         # docstring said "the caller watches for intent == 'sleep' and closes the
         # conversation". `Engine.FREE_INTENTS` did not list "sleep", so every one fell through
-        # to the paid router, came back labelled PERSONA, and `run_voice.turn_finished` — which
+        # to the paid router, came back labelled PERSONA, and `Conversation.turn_finished` — which
         # reads `Timings.intent` — saw "persona" and kept the microphone open.
         #
         # Measured 2026-08-29: LB dismissed him twelve times, spent two API calls on each, and

@@ -15,7 +15,7 @@ IS the load, and a version of this that stubbed it would test the stub.
 
 2026-08-29, from `oddball.log`. `tools/vector_db.get_embeddings` is lazy — correctly, since a
 session that never asks a datasheet question should not pay for torch — but the first one that
-does pays all of it, and `engine/core._corpus_route` sits in the FREE tier in front of the
+does pays all of it, and `engine/free_routes._corpus_route` sits in the FREE tier in front of the
 router, so it lands inside a turn:
 
     12:03:23  loading the embedding model (all-MiniLM-L6-v2)

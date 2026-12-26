@@ -79,7 +79,7 @@ class Timings:
         return self.stt_s + self.route_s + self.brain_s + self.synth_s
 
     def line(self) -> str:
-        # **"engine", not "route".** `Turnlog.route_s` in engine/core.py is the ROUTER LEG and
+        # **"engine", not "route".** `Turnlog.route_s` in engine/turn_state.py is the ROUTER LEG and
         # prints on the line directly above this one; this field is the whole `Engine.ask`,
         # router and agent and reminders together. Both were labelled "route", one line apart,
         # and reading them as the same quantity is how a 2026-08-29 turn looked like a 48-second
@@ -499,7 +499,7 @@ class Turn:
             # `Engine.ask(answer)` on an approved gate is not a question — it is
             # `resume_os_action()`, which spawns a subprocess and waits on it. The state at
             # that moment was last set to "listening" (the spoken path, two blocks up) or was
-            # never moved off "speaking" (the typed path), and `run_voice.py` has an idle timer
+            # never moved off "speaking" (the typed path), and `conversation.py` has an idle timer
             # that drops the face to the RESTING state — `sleeping` — after a delay it does not
             # know is about to be spent working. So the one part of a turn that visibly takes
             # time was the one part showing no sign of life.

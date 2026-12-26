@@ -38,7 +38,7 @@ so this adds nothing to `requirements.txt`.
 
 Nothing downstream of `bridge.inbound`. That the queue is drained, that `talk` starts a turn, and
 that a press arriving mid-turn is dropped rather than queued are `tools/verify_chat.py` section 3
-and section 5, which parse `engine/run_voice.py`. This file ends where the message lands.
+and section 5, which parse `engine/conversation.py`. This file ends where the message lands.
 """
 
 from __future__ import annotations
@@ -266,7 +266,7 @@ def main() -> int:
     state("thinking")
     check(js("document.getElementById('chatTalk').disabled") is True,
           "he starts thinking and the button goes dead",
-          "engine/run_voice.py::hand_back DROPS a press that arrives mid-turn, so an armed-"
+          "engine/conversation.py::hand_back DROPS a press that arrives mid-turn, so an armed-"
           "looking button here would be a lie")
     check(js("document.getElementById('chatTalk').classList.contains('live')") is False,
           "and stops claiming to be recording")
@@ -433,7 +433,7 @@ def main() -> int:
     texts = [m.get("value") for m in got if m.get("type") == "text"]
     check(texts == ["exit quiz"],
           "clicking it sends the exit as an ordinary typed line",
-          f"the bridge received {got!r} — engine/core._is_quiz_exit matches this exactly, and "
+          f"the bridge received {got!r} — engine/quiz_session._is_quiz_exit matches this exactly, and "
           f"typed there is no transcription to get wrong")
 
     bridge.set_mode("normal")

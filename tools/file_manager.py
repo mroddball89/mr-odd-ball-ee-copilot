@@ -163,7 +163,7 @@ def _slug(text: str) -> str:
 
 
 # Categories the model may pass, and the one word each maps to. A family rather than one exact
-# string for the same reason `engine/core._QUIZ_EXITS` is a family: the model will say
+# string for the same reason `engine/quiz_session._QUIZ_EXITS` is a family: the model will say
 # "syllabus" where the prompt said "academic", and refusing that is a tool that does not
 # trigger for a reason nobody can see.
 #

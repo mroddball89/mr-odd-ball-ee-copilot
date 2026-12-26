@@ -304,7 +304,7 @@ _WORTH_REMEMBERING: dict[str, str] = {
 def _reflect(pending: Pending, outcome: Outcome) -> None:
     """Write a failed OS action to `vault/reflections.md`. **Never raises.**
 
-    The narrow hook that `engine/core._reflect_on_failure` cannot cover: none of these RAISE.
+    The narrow hook that `engine/learning._reflect_on_failure` cannot cover: none of these RAISE.
     `run_command` catches everything and reports it as an `Outcome`, on purpose — that is the
     whole point of `os_controller`'s "what happened is STATED, not re-parsed" section — so a
     command that failed is a perfectly successful Python call, and the broad exception hook

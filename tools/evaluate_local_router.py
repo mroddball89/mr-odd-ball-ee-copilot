@@ -117,7 +117,7 @@ class Result:
     def ok(self) -> bool:
         """Agreed with the label. False for a crash too — but `crashed` distinguishes them.
 
-        **Scored on where the turn LANDS, not on the word.** `engine/core.py:1252` ends with
+        **Scored on where the turn LANDS, not on the word.** `engine/core.py::_dispatch` ends with
 
             # PERSONA and GENERAL both go to the character.
             from agents.persona_agent import run_persona_agent

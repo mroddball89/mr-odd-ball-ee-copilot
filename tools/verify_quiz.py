@@ -442,7 +442,8 @@ def _sections(workspace: Path, probe: bool, probe_pacing: bool = False) -> None:
 
     section("4. the session — no repeats, a score, skipping, and the deck running out")
     # =====================================================================================
-    from engine.core import Engine, QuizSession, quiz_subject_of      # noqa: PLC0415
+    from engine.core import Engine                                    # noqa: PLC0415
+    from engine.quiz_session import QuizSession, quiz_subject_of      # noqa: PLC0415
 
     check(quiz_subject_of("quiz me on calculus") == "calculus", "the subject is heard")
     check(quiz_subject_of("test me on some of my philosophy material") == "philosophy",

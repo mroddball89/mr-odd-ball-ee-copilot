@@ -58,7 +58,8 @@ os.environ.setdefault("GOOGLE_API_KEY", "harness-not-a-real-key")
 os.environ["ODDBALL_LOCAL_ROUTER"] = ""
 
 import engine.core as core                                           # noqa: E402
-from engine.core import Engine, _is_quiz_exit                        # noqa: E402
+from engine.core import Engine                                       # noqa: E402
+from engine.quiz_session import _is_quiz_exit                        # noqa: E402
 from engine.response import Card, CardKind, Pending, Response        # noqa: E402
 from orchestrator.classify_yes import is_yes                         # noqa: E402
 from router import AgentRoute                                        # noqa: E402
@@ -319,7 +320,7 @@ check(eng.mode == "normal",
 section("5. failure lines name the layer")
 # =========================================================================================
 
-from engine.core import _failure_line                                # noqa: E402
+from engine.failures import _failure_line                            # noqa: E402
 
 
 class _E(Exception):

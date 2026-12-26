@@ -15,7 +15,7 @@ LB: *"the avatar defaults to sleeping while the OS agent executes bash commands.
 approved gate that call is not a question, it is `resume_os_action()`, which spawns a
 subprocess and waits on it. Nothing set a state before it. The last state set was
 `"listening"` (the spoken path, while waiting for the yes) or `"speaking"` (the typed path),
-and `run_voice.py` runs an idle timer that drops the face to the **resting state — `sleeping`**
+and `conversation.py` runs an idle timer that drops the face to the **resting state — `sleeping`**
 after a delay that knows nothing about the work about to happen.
 
 So the one stretch of a turn that visibly takes time was the one stretch showing no sign of

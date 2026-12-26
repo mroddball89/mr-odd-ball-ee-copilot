@@ -7,7 +7,7 @@ Date:    2026-08-29
 
     python tools/verify_deafness.py
 
-No microphone. `engine.run_voice.mic_frames` is replaced with a generator of canned frames and
+No microphone. `engine.voice_threads.mic_frames` is replaced with a generator of canned frames and
 the real `_listen_thread` is run against it, so what is under test is the shipping loop rather
 than a description of it.
 
@@ -68,7 +68,7 @@ os.environ["ODDBALL_ROUTER_DEADLINE_S"] = "0.4"
 os.environ.setdefault("GOOGLE_API_KEY", "harness-not-a-real-key-but-long-enough-to-pass")
 os.environ["ODDBALL_SELF_CONTEXT"] = "0"
 
-import engine.run_voice as rv                                        # noqa: E402
+import engine.voice_threads as rv                                    # noqa: E402
 
 
 FRAME = np.zeros(1280, dtype=np.int16)

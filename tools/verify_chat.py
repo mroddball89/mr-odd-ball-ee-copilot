@@ -57,6 +57,21 @@ async def collect(ws, n: int, timeout: float = 2.0) -> list[dict]:
     return out
 
 
+class _WithoutSelf(ast.NodeTransformer):
+    """Read `self._thing` as plain `thing`, so a check can name a variable and not care whether
+    it is a local or an attribute."""
+
+    def visit_Attribute(self, node: ast.Attribute) -> ast.AST:
+        self.generic_visit(node)
+        if isinstance(node.value, ast.Name) and node.value.id == "self":
+            return ast.copy_location(ast.Name(id=node.attr.lstrip("_"), ctx=node.ctx), node)
+        return node
+
+
+def _without_self(tree: ast.AST) -> ast.AST:
+    return _WithoutSelf().visit(tree)
+
+
 async def run() -> None:
     bridge = HudBridge(host="127.0.0.1", port=0)
     server = await bridge.start()
@@ -158,7 +173,7 @@ async def run() -> None:
     # calls the trap it exists to prevent.
     check('<button id="chatMode"' in rig,
           "the QUIZ MODE chip is a button, so quiz mode can be left without a microphone",
-          "engine/core.leave_quiz: 'the way out that does not depend on being heard correctly'")
+          "engine/quiz_mode.leave_quiz: 'the way out that does not depend on being heard correctly'")
 
     # ...and every type the rig can SEND must be one the turn loop knows what to do with.
     check('"type": "text"' in rig or '{ type: "text"' in rig or 'type: "text"' in rig,
@@ -182,17 +197,16 @@ async def run() -> None:
     # Both halves are asserted. `_typed_thread` has to RECOGNISE the message, and `hand_back`
     # has to DROP it: a press returned to the queue while a turn owns the microphone goes round
     # the loop until the turn ends and then opens the microphone seconds too late.
-    rv_tree = ast.parse((Path(__file__).resolve().parents[1] / "engine" / "run_voice.py")
-                        .read_text(encoding="utf-8"))
+    engine_dir = Path(__file__).resolve().parents[1] / "engine"
+    rv_tree = _without_self(ast.parse(
+        (engine_dir / "conversation.py").read_text(encoding="utf-8")))
     typed_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
                      and n.name == "_typed_thread"), None)
+    hand_back_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
+                         and n.name == "hand_back"), None)
     if typed_fn is not None:
-        hand_back_fn = next((n for n in ast.walk(typed_fn) if isinstance(n, ast.FunctionDef)
-                             and n.name == "hand_back"), None)
         talk_in_drain = [n for n in ast.walk(typed_fn)
-                         if isinstance(n, ast.Constant) and n.value == "talk"
-                         and not (hand_back_fn is not None
-                                  and hand_back_fn.lineno <= n.lineno <= hand_back_fn.end_lineno)]
+                         if isinstance(n, ast.Constant) and n.value == "talk"]
         check(bool(talk_in_drain),
               "and the typed channel's drain loop recognises 'talk'",
               "nothing else reads the inbound queue when no turn is running, so a `talk` the "
@@ -221,7 +235,7 @@ async def run() -> None:
     # that never comes.
     start_fn = next((n for n in ast.walk(rv_tree) if isinstance(n, ast.FunctionDef)
                      and n.name == "start_listening"), None)
-    check(start_fn is not None, "run_voice.py has a start_listening to reason about")
+    check(start_fn is not None, "conversation.py has a start_listening to reason about")
     if start_fn is not None:
         sets = [n.lineno for n in ast.walk(start_fn) if isinstance(n, ast.Call)
                 and isinstance(n.func, ast.Attribute) and n.func.attr == "set"
@@ -279,13 +293,11 @@ async def run() -> None:
           f"the replay buffer is capped at {HISTORY}", f"{len(bridge._history)}")
 
     # =====================================================================================
-    section("5. who owns the inbound queue — STRUCTURAL checks on run_voice.py")
+    section("5. who owns the inbound queue — STRUCTURAL checks on conversation.py")
     # =====================================================================================
     #
     # Read this section knowing what it is: assertions about the SHAPE of `_typed_thread`, not
-    # about its behaviour. It is a nested closure inside `main()`, built from a bridge, a turn,
-    # a detector and three events, so there is no seam to drive it through from here — and
-    # inventing one would mean testing the seam.
+    # about its behaviour. `tools/verify_conversation.py` drives the behaviour.
     #
     # Shape is still worth pinning, because both bugs it guards were shape:
     #
@@ -300,11 +312,8 @@ async def run() -> None:
     # Parsed, not grepped. This file already learned that lesson once — see the note in
     # section 3 about the check that went red on a comment describing the rule.
 
-    run_voice_src = (Path(__file__).resolve().parents[1] / "engine" / "run_voice.py")
-    tree = ast.parse(run_voice_src.read_text(encoding="utf-8"))
-    typed = next((n for n in ast.walk(tree)
-                  if isinstance(n, ast.FunctionDef) and n.name == "_typed_thread"), None)
-    check(typed is not None, "run_voice.py still has a _typed_thread to reason about")
+    typed = typed_fn
+    check(typed is not None, "conversation.py still has a _typed_thread to reason about")
 
     if typed is not None:
         def mentions(node, name: str) -> bool:
@@ -347,9 +356,10 @@ async def run() -> None:
                         return True
             return False
 
-        guarded = [(t.lineno, t.end_lineno) for t in ast.walk(typed)
+        both = [n for fn in (typed, hand_back_fn) if fn is not None for n in ast.walk(fn)]
+        guarded = [(t.lineno, t.end_lineno) for t in both
                    if isinstance(t, ast.Try) and handles_full(t)]
-        puts = [c.lineno for c in ast.walk(typed) if isinstance(c, ast.Call)
+        puts = [c.lineno for c in both if isinstance(c, ast.Call)
                 and isinstance(c.func, ast.Attribute) and c.func.attr == "put_nowait"]
         check(bool(puts) and all(any(lo <= p <= hi for lo, hi in guarded) for p in puts),
               "every put_nowait is inside a try that catches a full queue",
@@ -373,8 +383,10 @@ async def run() -> None:
         check(loop is not None and mentions(loop.test, "closing"),
               "it ends on `closing`, which only the shutdown path sets")
 
-    listen = next((n for n in ast.walk(tree)
+    threads_tree = ast.parse((engine_dir / "voice_threads.py").read_text(encoding="utf-8"))
+    listen = next((n for n in ast.walk(threads_tree)
                    if isinstance(n, ast.FunctionDef) and n.name == "_listen_thread"), None)
+    check(listen is not None, "voice_threads.py still has a _listen_thread to reason about")
     if listen is not None:
         # And the other half of that contract: losing the microphone must not set `closing`.
         for handler in (h for n in ast.walk(listen) if isinstance(n, ast.Try) for h in n.handlers):

@@ -450,7 +450,7 @@ All bind to `127.0.0.1`. Nothing listens on an external interface.
 
 ---
 
-## Verifying: 45 harnesses, no key, no hardware
+## Verifying: 46 harnesses, no key, no hardware
 
 ```powershell
 Get-ChildItem tools\verify_*.py | ForEach-Object { python $_.FullName }

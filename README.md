@@ -18,7 +18,7 @@ allows everything.
 the floating face all work end to end on Windows 11. Two processes: `main.py --voice` and
 `hud/float.py`, started together by `config/start_oddball.bat`.
 
-**Verification:** 43 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
+**Verification:** 44 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
 checks, all passing.
 
 **What works well.** The free tier answers most short questions with no API call at all. The
@@ -90,7 +90,7 @@ D59 in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 ## How it works
 
 **A free tier runs first, and most short questions never reach an API at all.**
-`engine/core.py:_free_turn` tries `orchestrator/instant.py` before the router: the time, the
+`engine/free_routes.py:_free_turn` tries `orchestrator/instant.py` before the router: the time, the
 date, unit conversions, physical constants, engineering definitions, arithmetic — *"open
 Firefox"*, via `orchestrator/launch_intent.py` — and **his whole notebook**, via
 `orchestrator/note_intent.py`. All of those cost **zero** API calls, so they keep working after
@@ -405,7 +405,7 @@ powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 status
 That puts a shortcut in `shell:startup` pointing at `config/start_oddball.vbs`, which runs
 `config/start_oddball.bat` with no console window. `remove` takes it back out.
 
-**To check everything still works** — 43 Python harnesses, no API key required (the two in Node are
+**To check everything still works** — 44 Python harnesses, no API key required (the two in Node are
 `tools/verify-*.mjs`):
 
 ```powershell

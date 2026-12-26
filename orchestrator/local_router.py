@@ -194,7 +194,7 @@ def route_schema() -> dict:
     in, which is the usual argument for reasoning-before-answer — and it was rejected here for
     two reasons. It puts the latency of a sentence in front of every route on the turn path,
     which is the cost this whole file exists to remove. And the sentence is not read by anything
-    except a log line: `engine/core.py:836` prints it and nothing consumes it. Scratch space
+    except a log line: `engine/core.py::_routed_turn` prints it and nothing consumes it. Scratch space
     that nobody reads is not reasoning, it is delay.
 
     If the gym ever measures the order as worth it, this docstring is where the reversal gets

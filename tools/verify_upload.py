@@ -791,8 +791,12 @@ check("process_inbox_file" in PA.PERSONA_PROMPT_TEMPLATE,
 import inspect
 
 import engine.run_voice as RV
+import engine.voice_options as OPTIONS
 
-wiring = inspect.getsource(RV.main)
+wiring = "\n".join(inspect.getsource(fn) for fn in
+                   (RV.main, RV._start_uploads, OPTIONS.parse_options))
+check("_start_uploads(args, hud_cfg)" in inspect.getsource(RV.main),
+      "start-up calls the function that starts the upload server")
 for token, why in [
     ("serve_uploads", "run_voice starts the upload server"),
     ('hud_cfg["upload_port"]', "and takes the port from config, not a literal"),

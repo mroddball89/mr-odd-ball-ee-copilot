@@ -299,7 +299,7 @@ section("5. the talk button opens the microphone, and says so when it cannot");
         "this is the check that matters most here: a live button is a claim that he is recording");
 }
 {
-  // `run_voice.hand_back` drops a `talk` that arrives while a turn owns the microphone. The
+  // `Conversation.hand_back` drops a `talk` that arrives while a turn owns the microphone. The
   // panel's job is to not offer the press in the first place.
   const h = newHarness();
   const a = h.connect("A");

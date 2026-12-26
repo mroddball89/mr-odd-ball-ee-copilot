@@ -78,7 +78,7 @@ RECOVERED_CSV = REPO_ROOT / "media" / "data" / "2026-09-03-wasted-turns.raw.csv"
 
 ROUTE_VALUES = frozenset(r.value for r in AgentRoute)
 
-# `engine/core.py:836` — `LOG.info("route %r -> %s (%s)", text, t.route, decision.reasoning)`.
+# `engine/core.py::_routed_turn` — `LOG.info("route %r -> %s (%s)", text, t.route, decision.reasoning)`.
 #
 # The utterance is `%r`, so it arrives as a **Python repr**: single-quoted unless it contains an
 # apostrophe, with backslash escapes. `ast.literal_eval` is what turns that back into the string
@@ -89,8 +89,8 @@ _ROUTE_LINE = re.compile(r"route (?P<utterance>'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\
                          r"-> (?P<route>[a-z]+) \((?P<why>.*)\)\s*$")
 
 # The two free branches log through the SAME format string, and telling them apart is the
-# difference between scoring Gemini and scoring a keyword list. `engine/core.py:1076` ends
-# "(local, no api call)" and `:1108` ends "(corpus, no api call)"; `local_router.route_locally`
+# difference between scoring Gemini and scoring a keyword list. `_hinted_route` ends
+# "(local, no api call)" and `_corpus_route` ends "(corpus, no api call)"; `local_router.route_locally`
 # ends "(local qwen2.5:1.5b, 412ms, no api call)". Every free branch in the repo ends with this
 # phrase, and that is now a contract `tools/verify_local_router.py` asserts on.
 _FREE_MARKER = "no api call"
@@ -130,7 +130,7 @@ def _free_paths():
 
     # **The router must be built the way `Engine` builds it, or this annotation is fiction.**
     #
-    # This used to be a bare `InstantRouter()`. `engine/core.py:1011` passes three planners,
+    # This used to be a bare `InstantRouter()`. `engine/free_routes.py::_free_turn` passes three planners,
     # and without them `instant.route` cannot recognise a note, a file request or a launch —
     # so every one of them was annotated `reachable=True` and scored against the router.
     #
@@ -142,7 +142,7 @@ def _free_paths():
                 "launch": launch_intent.look_up}
 
     # `Engine.FREE_INTENTS` is not the whole free set either. A dismissal is handled at
-    # `engine/core.py:1050` by its own branch ABOVE the FREE_INTENTS check, so "sleep" never
+    # `engine/free_routes.py` by its own branch ABOVE the FREE_INTENTS check, so "sleep" never
     # appears in that frozenset — and "Go to sleep." was therefore scored as a routing miss.
     # The planner keys are read off the dict rather than retyped, so the two cannot drift.
     free = frozenset(Engine.FREE_INTENTS) | {Engine.SLEEP_ROUTE} | set(planners)
@@ -163,7 +163,7 @@ def reachable_today(utterance: str, paths=None) -> tuple[bool, str]:
     ## The third free path is deliberately not modelled
 
     `_routed_turn` has three passes in front of the router, not two: `_free_turn`,
-    `_hinted_route` and `_corpus_route` (`engine/core.py:1102`), and this reproduces the first
+    `_hinted_route` and `_corpus_route` (`engine/free_routes.py`), and this reproduces the first
     two. `orchestrator/corpus_hint` needs a loaded vector store and an embedding model, which
     would turn a corpus build from instant and offline into a slow one that needs `chroma_db`
     present — for an annotation.

@@ -122,10 +122,16 @@ for route, (mod_name, attr) in ROUTE_TARGETS.items():
 
 # And the switchboard really does name them — a target this harness imports fine but that
 # _dispatch never calls is a route that answers nothing.
-dispatch_src = (Path(__file__).resolve().parents[1] / "engine" / "core.py").read_text(
-    encoding="utf-8")
+engine_dir = Path(__file__).resolve().parents[1] / "engine"
+dispatch_src = (engine_dir / "core.py").read_text(encoding="utf-8")
+quiz_src = (engine_dir / "quiz_mode.py").read_text(encoding="utf-8")
 for route, (mod_name, attr) in ROUTE_TARGETS.items():
     if route in (AgentRoute.GENERAL,):        # falls through to persona by design
+        continue
+    if route is AgentRoute.QUIZ:              # one hop further: _dispatch -> _enter_quiz
+        check("self._enter_quiz(" in dispatch_src and mod_name in quiz_src,
+              "engine/core.py dispatches quiz, through engine/quiz_mode.py",
+              f"expected _enter_quiz, then {mod_name}")
         continue
     check(attr in dispatch_src or mod_name in dispatch_src,
           f"engine/core.py dispatches {route.value}", f"expected {attr}")

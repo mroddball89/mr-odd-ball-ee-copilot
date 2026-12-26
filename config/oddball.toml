@@ -55,7 +55,7 @@ quiz_max_s = 45.0
 [quiz]
 # Nothing is graded until you say "my answer is ..." or "ready", so a pause or working aloud is
 # never marked. false = the next thing you say is graded, whatever it is.
-# The phrases are in `engine/core._QUIZ_COMMIT_CARRY`.
+# The phrases are in `engine/quiz_session._COMMIT_CARRY`.
 commit_required = true
 
 # Consecutive completely silent turns before he leaves quiz mode, about two minutes at

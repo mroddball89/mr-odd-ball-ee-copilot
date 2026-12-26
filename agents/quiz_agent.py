@@ -127,7 +127,7 @@ def explain_quiz_answer(question: str, correct_answer: str, user_answer: str = "
         return extract_text_content(llm.invoke(prompt).content)
     except Exception as exc:                                         # noqa: BLE001
         LOG.exception("the quiz explanation call failed")
-        from engine.core import _failure_line                        # noqa: PLC0415
+        from engine.failures import _failure_line                    # noqa: PLC0415
 
         # The failure line rather than a generic apology: it distinguishes a dry free tier —
         # which is not a fault — from an actual break, and LB needs to know which before he
