@@ -9,18 +9,12 @@ Date:    2026-08-17 (became a launcher 2026-08-19)
     python main.py --text          # type at him instead. No audio, no HUD.
     python main.py --text --no-hud # same, explicitly
 
-This file used to BE the assistant — a `while True:` around `input()`, with the router, the
-mode state, the permission gates and the terminal formatting all interleaved. That last one is
-what made the other three unreachable from anywhere else, so a voice turn could not have
-answered `input("Allow execution? (y/n): ")` if it tried.
-
-All of it now lives in `engine/`. What is left here is the choice of which mouth and ears to
+The assistant itself lives in `engine/`. What is left here is the choice of which mouth and ears to
 attach, which is what an entry point should be.
 
 **`--text` is not a lesser mode.** It is the one that runs with no microphone, no speaker and
 no quota spent on speech synthesis, so it is where an agent gets debugged. It is also the mode
-that still works when the audio stack does not — and on a Pi with a Bluetooth speaker, that is
-worth having.
+that still works when the audio stack does not.
 """
 
 from __future__ import annotations

@@ -31,25 +31,14 @@ have an API key in its scrollback. That is a real cost and it is why:
 
 ## Backends
 
-Ordered, and the first whose binary exists wins.
-
-    grim              Wayland. This is the Pi — labwc under lightdm, see docs/DEPLOY.md.
-    spectacle/scrot/  X11 fallbacks. Not the target, but a Pi running X is a five-minute
-    imagemagick       configuration away and failing on it would be a puzzle, not a message.
-    powershell        Windows, authoring only. See below.
-
-**Windows is included on purpose and it is not the target.** D7 requires every harness to run on
-LB's authoring box, and a screen-awareness feature whose harness cannot capture a screen is a
-harness that proves the argument parser works. Ten lines of `System.Drawing` means the same code
-path — capture, size, encode, hand to the agent — is exercised where it is being written. The Pi
-is still where it has to work.
+PowerShell and `System.Drawing`. The Linux grabbers were deleted with the Pi.
 
 ## The size limit is the interesting constraint
 
 A 1920x1080 PNG is 2-3 MB and is sent base64-encoded, which is a third bigger again. That is
-slow on the Pi's uplink and buys nothing: the questions being asked are "which window is on top"
+slow to upload and buys nothing: the questions being asked are "which window is on top"
 and "what does that dialog say", and both survive a downscale. So every backend that can is
-asked for **JPEG at `QUALITY`, scaled by `SCALE`**, which takes a Pi 5 desktop to roughly 150 kB.
+asked for **JPEG at `QUALITY`, scaled by `SCALE`**, roughly 150 kB for a full desktop.
 `MAX_BYTES` is the backstop for the backends that cannot be asked.
 """
 
@@ -63,14 +52,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
-# Run directly as `python tools/screen_capture.py`, this file is not inside a package and the
-# repo root is not on the path, so `_wayland_env`'s `from tools.app_launcher import find_display`
-# fails with ModuleNotFoundError — which on the Pi is every capture, because the Pi is the
-# Wayland path. The guard fires ONLY in that case: imported normally as `tools.screen_capture`,
-# `__package__` is "tools" and nothing here runs.
-#
-# Every documented CLI in this repo has to work when it is typed, and `--backends` is the first
-# thing DEPLOY.md asks LB to run on a fresh Pi.
+# Every documented CLI in this repo has to work when it is typed, and `--backends` is one
+# of them. Run directly, this file is not in a package, so the repo root is not on the path.
 if __package__ in (None, ""):                                          # pragma: no cover
     import sys
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -165,13 +148,7 @@ def confirm_wanted() -> bool:
 
 # The screenshot backends.
 #
-# There used to be four here — `grim` (Wayland), `scrot` and ImageMagick's `import` (X11), and
-# `gnome-screenshot` — each a single binary invocation with an argv builder and a flag saying
-# whether it needed a compositor socket. All four were deleted 2026-08-26 with the move to
-# Windows, along with `_wayland_env()`, which existed to hand `grim` a `WAYLAND_DISPLAY`.
-#
-# What is left is the PowerShell path, which was written as the AUTHORING backend so the
-# harness could run on LB's Windows box and is now the only one. It stays out of a table
+# The PowerShell path below is the only one. It stays out of a table
 # because it is not a single binary invocation; a one-row table would be a shape kept for a
 # generality that no longer exists.
 #

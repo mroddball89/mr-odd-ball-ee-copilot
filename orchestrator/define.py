@@ -697,10 +697,6 @@ _CORE_TERMS: tuple[Term, ...] = (
 # --------------------------------------------------------------------------------------
 # The electrical engineering half, kept in its own file.
 #
-# D43 scoped this table from the math and science rows of LB's degree audit, and those rows do
-# not contain his major — so on 2026-08-15 an EE student's encyclopedia answered 9 of 74 EE
-# questions and had no entry for "current" or "resistance" (D47). `ee_terms.py` is the fix.
-#
 # It holds plain tuples rather than `Term` objects and imports nothing, so there is no import
 # cycle between the two files whose correctness depends on the order of statements in this one.
 # It is content; everything structural stays here.

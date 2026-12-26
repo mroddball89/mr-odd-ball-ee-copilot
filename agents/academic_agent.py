@@ -79,13 +79,6 @@ LOG = logging.getLogger("oddball.academic")
 # question, and that is deliberate rather than a limitation — a date in a note goes stale the
 # moment it moves in Canvas, and a late policy is not in a calendar feed at all.
 #
-# `read_from_vault` was added 2026-08-23 (D25). D23 had left this route calendar-only, which was
-# right while there was nothing else to read; D24 put the syllabi into the vault as plain
-# Markdown, and at that point the route that gets every coursework question was the one route
-# that could not reach them. LB: *"the Markdown Vault isn't a bloated vector DB — it's just
-# clean text files."* It is a substring scan over a folder of notes: no embeddings, no torch, no
-# retrieval machinery, and nothing on the answer path until the model actually asks for it.
-#
 # The same two objects the other agents bind, imported from one place, so a note written by
 # HARDWARE is read identically here.
 #

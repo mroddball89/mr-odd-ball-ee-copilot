@@ -54,11 +54,6 @@ from tools.os_controller import (KINDS, Outcome, execute_terminal_command,
 
 # ## The prompt says Windows because the machine is Windows (2026-08-29)
 #
-# It said "You are an expert Linux System Administrator running on a Raspberry Pi" for three
-# days after the Pi was retired, while `tools/os_controller.execute_terminal_command` — the
-# only tool bound to this agent — told the same model, in its own docstring, that it was
-# running PowerShell on Windows 11.
-#
 # A contradiction inside one prompt does not fail loudly. It gets **averaged**, and the average
 # is a PowerShell command carrying a Unix assumption: `Get-ChildItem -Path "$Home\Desktop"` is
 # the right cmdlet wrapped around `~/Desktop`, and it is the exact command that failed on

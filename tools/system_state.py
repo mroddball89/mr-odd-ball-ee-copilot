@@ -24,13 +24,8 @@ one turn — the firmware agent's bounded two-step — reads once rather than tw
 
 ## What was removed on 2026-09-06, and why
 
-CPU temperature, load average, memory and uptime all came from `/proc` and `/sys`. That is a
-Linux interface; the Pi was retired on 2026-08-26 and this machine is Windows, where all four
-returned `None` on every single turn. The block spent a line of every agent prompt saying
-"CPU temperature: you cannot read it on this machine", which is true, honest, and of no use to
-anybody several thousand times a day.
-
-They are deleted rather than ported. `vcgencmd`, WMI and OpenHardwareMonitor can all report a
+CPU temperature, load, memory and uptime were read from `/proc` and `/sys`, which do not exist on
+Windows. They are deleted rather than ported. `vcgencmd`, WMI and OpenHardwareMonitor can all report a
 Windows CPU temperature and every one of them costs a subprocess or a COM call on the turn
 path — which is the trade this file was written to refuse. If the number earns its place later
 it belongs behind the OS route, not in front of every prompt.

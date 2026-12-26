@@ -252,10 +252,6 @@ class Face(QMainWindow):
             (A.JavascriptCanOpenWindows, False),
             (A.LocalStorageEnabled, False),
             (A.PluginsEnabled, False),
-            # ON, unlike the GTK build, and this is a deliberate difference rather than an
-            # oversight. WebKitGTK's `set_enable_media(False)` was a memory saving on a Pi
-            # with 8 GB shared with everything else; here it costs nothing, and leaving media
-            # available means the rig can gain a sound or a video without this file changing.
             (A.ScreenCaptureEnabled, False),
         ):
             try:
@@ -761,10 +757,6 @@ class Face(QMainWindow):
         so there is no JavaScript, so nothing retries anything — the window sits on an error
         string until somebody notices. The retry that was relied on lived inside the thing that
         failed to arrive.
-
-        **This survived the port to Windows unchanged, and it had to.** `shell:startup` gives
-        even less ordering than systemd did — there is no `After=`, no `ExecStartPre`, and no
-        way to say "not before the server". Waiting here is now the only mechanism there is.
 
         Retrying forever, deliberately, and for the same reason the rig's own socket does: this
         is a face that is supposed to be present, and a server restart mid-session should heal

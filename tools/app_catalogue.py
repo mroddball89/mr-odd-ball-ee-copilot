@@ -11,21 +11,8 @@ Date:    2026-08-21
 ## The machine already keeps this list. We read it; we do not curate it.
 
 The source of truth is whatever database the operating system already draws its own menu
-from. On the Pi that is the XDG desktop-entry tree — `~/.local/share/applications` and
-`/usr/share/applications`. On Windows it is the Start Menu shortcut tree. Same principle,
-same code below the loader, and it is the reason "every app, current and future" needs no
-code change: `apt install vlc` and VLC is openable; install KiCad 9 and he opens KiCad 9.
-
-**The alternative was tried, twice, and it was already wrong both times.**
-`~/oddball/hardware/apps.py` is a hand-written table of three rows, and on 2026-08-21 a `which`
-sweep of the Pi found `nautilus` **missing** — so one row in three would have failed exactly
-the way that file's own comment predicted: *"he says he opened it and nothing appears."*
-
-The Windows port asked for the same table again, in Windows spelling: KiCad, VS Code and
-Firefox at hardcoded `C:\Program Files\...` paths. Measured on LB's workstation 2026-08-26,
-that table would have scored one in three as well — KiCad and Firefox are not installed, and
-VS Code lives under `AppData\Local\Programs`, not in Program Files. See the note above
-`EXCLUDED_FOLDERS` for the full measurement.
+from. On Windows that is the Start Menu shortcut tree, which is why a newly installed app
+needs no code change: install KiCad 9 and he opens KiCad 9.
 
 A curated list is a second copy of the truth, and a second copy drifts. This one cannot: if
 the entry is gone, so is the app.
@@ -36,11 +23,6 @@ maintain — it falls out of asking the right question, which is "what are the a
 rather than "what is on PATH?"
 
 ## What is excluded, and why
-
-`NoDisplay=true` and `Hidden=true` entries are dropped. Those are not applications LB can mean —
-they are portals, notification daemons, URL handlers and settings shims. On this Pi that is 36
-of the 62 entries. `Type=Application` is required for the same reason: `Link` and `Directory`
-entries are not runnable.
 
 Session-ending entries are dropped too, by resolved binary. `pishutdown` ("Logout") is in the
 catalogue and would end the desktop session mid-sentence. `tools/os_controller.py` refuses
@@ -57,10 +39,6 @@ is how "open the browser" silently opens the wrong one forever.
 **Edit-distance matching is refused on purpose**, and this is inherited reasoning, not new: a
 threshold loose enough to catch `tawny -> thonny` is loose enough to catch `shut up -> shut
 down`, and the failure mode is not a wrong answer, it is *the wrong program running*.
-
-Role words come from the entry's own `Categories=` key rather than a hand-written synonym list,
-so "the browser" keeps working when the browser changes. It resolves to two candidates on this
-Pi (Firefox and Chromium) and he asks which — which is the honest answer, not a shortcoming.
 """
 
 from __future__ import annotations
@@ -93,13 +71,6 @@ if not _IS_WINDOWS:                                                    # pragma:
 
 
 # Role words — "the schematic editor" rather than a program's name.
-#
-# **This table lost five of its seven rows in the Windows port, and then got a different kind
-# of row back on 2026-08-26. Both halves are worth recording.**
-#
-# On the Pi these were read off each entry's own `Categories=` key, which is part of the XDG
-# spec and genuinely describes what a program IS: `TextEditor`, `FileManager`, `Calculator`.
-# The machine told us the kind of thing, and no synonym list had to be maintained.
 #
 # **Windows records no such thing.** The nearest field is the containing Start Menu folder, and
 # folders are named after VENDORS — "Autodesk", "Git", "NVIDIA Corporation", "Python 3.12".
@@ -359,10 +330,6 @@ class Match:
 def load_catalogue(dirs: tuple[Path, ...] | None = None) -> tuple[DesktopApp, ...]:
     """Every application this machine can open, sorted by name.
 
-    The one entry point, on both platforms. It dispatches to the reader for the list this
-    operating system actually keeps — `load_start_menu()` on Windows, `_load_xdg()` on the Pi
-    — and both hand back the same `DesktopApp`, so everything downstream is platform-free.
-
     Args:
         dirs: where to look. Defaults to the right directories for this platform. The harness
               passes a temporary directory, which is what keeps both readers testable on a box
@@ -466,10 +433,6 @@ def cached_catalogue() -> tuple[DesktopApp, ...]:
 # field codes to strip, and no `Terminal=true` case needing a terminal emulator wrapped round
 # it — the shortcut already knows all of that. `exec_argv()` has no Windows counterpart and
 # needs none.
-#
-# Better: "the browser" has a real answer. The Pi found two browsers and had to ask which;
-# Windows records a DEFAULT browser in the registry, so `ROLES` can name it. See
-# `_default_browser_target()`.
 #
 # Worse: 38 of this machine's 70 shortcuts carry no parseable local target — they are shell
 # namespace links (Control Panel applets, the Administrative Tools set) whose "target" is an
@@ -697,11 +660,7 @@ def parse_shortcut(path: Path, root: Path) -> "DesktopApp | None":
 def _default_browser_target() -> str:
     """The user's DEFAULT browser, from the registry, or "" if it cannot be read.
 
-    This is the one place Windows gives a better answer than the Pi did. `ROLES["browser"]`
-    on the Pi resolved to two candidates (Firefox and Chromium) and he had to ask which — the
-    honest answer there, because nothing on that system recorded a preference.
-
-    Windows does record one. `UserChoice\\ProgId` under the http association is what the OS
+    `UserChoice\\ProgId` under the http association is what the OS
     itself uses when something asks for "a browser", so reading it means "open the browser"
     opens the browser LB actually uses, without a synonym table and without a question.
 

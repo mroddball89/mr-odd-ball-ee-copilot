@@ -86,11 +86,6 @@ def _warm_embeddings() -> None:
 def _warm_local_router() -> None:
     """Load the routing model into RAM now, so the first QUESTION does not pay for it.
 
-    Measured in the 2026-09-10 gym: 468ms median once resident, 7,563ms on the cold call.
-    `ROUTER_DEADLINE_S` is 20s, so a cold load does not miss the deadline and fall through to
-    GENERAL — it simply makes the first question of the day take sixteen times longer than
-    every one after it, which is the difference LB would actually notice.
-
     Imported inside the function for the same reason `_warm_embeddings` does it: a harness that
     imports `engine/run_voice` should not have to reach Ollama.
 
@@ -480,14 +475,6 @@ async def main(argv: list[str] | None = None) -> int:
                  and not args.no_mic and not args.simulate)
     # ---- his brain: the EE Copilot engine
     #
-    # There is no Tier 1 to start and no llama-server to wait for. `router.py` decides who
-    # answers and every agent is a network call, so the whole of the old startup block —
-    # loading a GGUF, pre-warming its KV cache, checking two tiers were up — is one
-    # constructor now.
-    #
-    # What that cost is written down in docs/DECISIONS.md D1 and D3: the local model was the
-    # only part of this system with no quota attached, and dropping it put every joke on the
-    # 20-requests-a-day free tier.
     # The quiz knobs are passed HERE and nowhere else. `main.py --text` builds a bare `Engine()`
     # and keeps the old behaviour on purpose: the commit phrase exists because a SPOKEN answer
     # has no end marker and the recorder had to guess from silence. Typing already has one.
@@ -502,10 +489,6 @@ async def main(argv: list[str] | None = None) -> int:
     # local Qwen, because `models.ROUTER_MODEL` is the Gemini constant and stays set whether or
     # not anything reads it. The very next line of the log said `local router qwen2.5:1.5b warm
     # in 4.22s`, so the banner contradicted its own successor.
-    #
-    # That matters here more than it would elsewhere. This log is the first thing consulted when
-    # something breaks — nine fixes on 2026-08-29 came straight out of it — and a startup banner
-    # naming the wrong model sends the reader to check a quota that is not being spent.
     from router import router_provider                                 # noqa: PLC0415
 
     if router_provider() == "local":
@@ -815,17 +798,8 @@ async def main(argv: list[str] | None = None) -> int:
 
                         if is_wake(text):
                             # **Typing "hey mr odd ball" now does what the button does.**
-                            #
-                            # It used to set his face to `listening` and open the conversation
-                            # window, which was honest while `conversation_s` was 25: the
-                            # microphone really was recording. With the window closed (Stage 26)
-                            # that same code would have shown a listening face over a
-                            # microphone that was reading frames and dropping every one — the
-                            # single most misleading thing this rig can do, and the reason
-                            # `rearm` refuses to fake his state anywhere else.
-                            #
-                            # So the typed doorbell rings the same bell as the button. If a turn
-                            # is already running `start_listening` says so and nothing changes.
+                            # If a turn is already running, `start_listening` says so and
+                            # nothing changes.
                             LOG.info("typed wake: %r", text)
                             bridge.say_line("you", text)
                             start_listening(f"a typed wake phrase, {text!r}")
@@ -905,11 +879,6 @@ async def main(argv: list[str] | None = None) -> int:
                         "himself; this is for measurement only.")
         def mic_lost() -> None:
             """Say on the panel that the ears are gone, and that typing still reaches him.
-
-            A microphone that vanishes is invisible from the chat panel: the WebSocket stays up,
-            the box still takes text, his face still animates, and he simply never answers
-            anything you say. Measured 2026-08-24 — the C270 stopped enumerating and the only
-            trace was a traceback in a log file nobody was tailing.
 
             This is the shape of failure this project keeps rediscovering; `turn.py`'s
             GATE_RETRY_LINE exists for the same reason, and its note is the rule: a silent

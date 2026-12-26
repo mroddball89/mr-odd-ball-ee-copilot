@@ -1,17 +1,15 @@
 @echo off
 setlocal EnableDelayedExpansion
 REM ==========================================================================================
-REM  start_oddball.bat - Mr Odd Ball, on Windows. The replacement for config/oddball.service.
+REM  start_oddball.bat - Mr Odd Ball, on Windows.
 REM  Author: LB    Date: 2026-08-26
 REM
-REM  Starts two processes, in the same order and for the same reasons the Pi did:
+REM  Starts two processes:
 REM
 REM    1. main.py --voice     the assistant. Mic button, capture, STT, router, voice, and the
-REM                           HUD bridge on port 8765. Needs no screen and must run without
-REM                           one - same as the systemd unit, which deliberately had nothing
-REM                           to do with the display.
-REM    2. hud/float.py        his face. A separate process, exactly as it was a separate
-REM                           .desktop autostart entry, so either can run without the other.
+REM                           HUD bridge on port 8765. Needs no screen.
+REM    2. hud/float.py        his face. A separate process, so either can run without
+REM                           the other.
 REM
 REM  Each writes to its own log in data/ - oddball.log and face.log. Separate files because
 REM  the two interleave badly: the face logs a retry line every few seconds while the server
@@ -20,11 +18,9 @@ REM  is the thing you are trying to read.
 REM
 REM  DO NOT put a `timeout` between them to "let the server come up first".
 REM
-REM  That was the fix attempted on the Pi and it is not the fix. Port 8765 binds only after
-REM  faster-whisper has loaded, which is seconds of variable
-REM  work, so any sleep is either too short (and the face shows a connection error) or too
-REM  long (and he is late for no reason). `hud/float.py::_keep_trying()` retries the page load
-REM  forever with backoff and is the actual answer. It survived the port for this reason.
+REM  Port 8765 binds only after faster-whisper has loaded, which takes a variable time, so any
+REM  sleep is either too short (the face shows a connection error) or too long. The answer is
+REM  `hud/float.py::_keep_trying()`, which retries the page load forever with backoff.
 REM
 REM  INSTALLING
 REM    Do not put THIS file in shell:startup - it would leave a console window on screen for
@@ -46,7 +42,7 @@ set "REPO=%~dp0.."
 pushd "%REPO%" || exit /b 1
 set "REPO=%CD%"
 
-REM The interpreter. A venv is preferred and is what the Pi used; falling back to whatever
+REM The interpreter. A venv is preferred; falling back to whatever
 REM `python` resolves to is deliberate, because a missing venv should degrade to "he starts
 REM with the system Python" rather than to silence. If neither exists, say so in the log
 REM rather than exiting 1 into a void nobody is watching.
@@ -83,18 +79,10 @@ if not exist "%PY%" (
 
 REM --- Why every launch below is wrapped in `cmd /c` ------------------------------------------
 REM
-REM So that the child's stdout and stderr reach the log. This was NOT the case in the first
-REM version and it cost a real diagnosis:
-REM
-REM   `pythonw.exe` has no console, so its stdout and stderr handles are invalid unless they
-REM   are redirected somewhere. And a redirection written on a `start` line binds to `start`
-REM   itself, not to the process it launches. So `main.py` exited on the missing-API-key check
-REM   - printing a perfectly good multi-line explanation - and NOT ONE BYTE of it was written
-REM   anywhere. The observable symptom was: the face is on screen, the assistant is not, and
-REM   the log contains only this script's own header.
-REM
-REM   That is the worst shape a startup failure can have. The program said exactly what was
-REM   wrong and the plumbing threw it away.
+REM So that the child's stdout and stderr reach the log.
+REM `pythonw.exe` has no console, and a redirection written on a `start` line binds to `start`
+REM itself, not to the program it launches. Without `cmd /c`, a start-up error is printed and
+REM lost: the face is on screen, the assistant is not, and the log says nothing.
 REM
 REM `cmd /c "... >> log 2>&1"` puts the redirection INSIDE the child, where it belongs. The
 REM `start "" /B` still returns immediately, so the two are still started in parallel.
@@ -108,19 +96,9 @@ REM ONE LINE, no `^` continuations. A caret continues a line for the BATCH parse
 REM text after `cmd /c` is a quoted string being handed to a second parser that never sees it
 REM - so the first attempt at this split the command in half and cmd tried to run `--log` as a
 REM program. Long lines are the price of the redirection; splitting them is not available.
-REM `--log ""` and NOT a missing --log. Two writers were opening one file: this line passed
-REM `--log <path>` AND redirected stdout to that same path, so `run_voice`'s FileHandler lost
-REM the race and warned "could not open the log file ... Permission denied" at every single
-REM start-up. Harmless in itself - the redirect below still captured everything - but it meant
-REM the log was always the CONSOLE format, with no logger names, which is why log parsers cannot
-REM rely on one.
-REM
-REM **Deleting `--log` would have been worse, not neutral.** It DEFAULTS to "oddball.log", a
-REM relative path, and this script has already pushd'd to %REPO% - so the FileHandler would
-REM have succeeded against a SECOND file at %REPO%\oddball.log, and the timing lines would
-REM have gone there while everything else went to data/. Two logs disagreeing is worse than
-REM one log missing a column. `""` is the documented way to switch the handler off; see the
-REM --log help text in engine/run_voice.py.
+REM `--log ""` switches run_voice's own log file off, and must stay. Leaving --log out makes it
+REM default to a SECOND log at %REPO%\oddball.log; pointing it at the redirect's file makes two
+REM writers fight over one file ("Permission denied" at every start).
 REM
 REM So the redirect below is the single writer, deliberately. It is `>>` rather than `>`, so
 REM the file spans sessions - `--replay` segments them by clock rollover, which is what the
@@ -130,31 +108,16 @@ start "" /B cmd /c ""%PY%" "%REPO%\main.py" --voice --log "" --save-captures "%R
 REM --- 2. his face ---------------------------------------------------------------------------
 REM Started immediately and deliberately. See the note about `timeout` at the top.
 REM
-REM The URL is quoted because `?` and `&` are reserved to the shell. On the Pi this same line
-REM in a .desktop file needed quoting for the same reason and for a different parser, which is
-REM a good sign that the quoting is real and not superstition.
+REM The URL is quoted because `?` and `&` are reserved to the shell.
 REM
 REM Its stderr matters as much as the assistant's: `float.py` logs every retry of the page
 REM load, and "float: ... did not load - retrying in 8s" repeating forever is precisely the
 REM evidence that separates "the server never came up" from "the face never started".
 REM
-REM ## FRAMELESS AND TRANSPARENT - and on Windows you cannot have both of those and a title
-REM ## bar. Measured 2026-08-26.
-REM
-REM This was briefly decorated, to give LB a normal window he could move and resize after he
-REM reported being unable to type. The typing turned out to be a separate bug entirely
-REM (WS_EX_NOACTIVATE - see hud/float.py), and fixing THAT is what made this configuration
-REM possible: the frameless window can be clicked into and typed in now.
-REM
-REM The decorated version was then measured and could not be kept, because it was not
-REM transparent:
+REM ## Frameless, because Windows will not draw a transparent window with a title bar:
 REM
 REM   decorated  + --transparent  ->  WS_EX_LAYERED False   (NOT transparent)
 REM   frameless  + --transparent  ->  WS_EX_LAYERED True    (transparent)
-REM
-REM A native title bar means a standard window frame, and Windows will not composite a
-REM layered translucent client area behind one. Qt does not work around it and neither
-REM should this file. So it is one or the other, and transparency is the one LB asked for.
 REM
 REM What replaces the title bar, both in hud/float.py:
 REM

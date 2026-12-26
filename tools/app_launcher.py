@@ -28,23 +28,11 @@ replaced with a `subprocess.run` and a path:
 
 ## The shape of the fix: hand the process to the operating system and return
 
-Nothing here holds a running application.
-
-On the Pi this took `systemd-run --user` and a transient unit, with `--property=Type=exec` to
-tell "started" from "started and instantly died", `--collect` so failures did not pile up in
-`list-units --failed`, and a careful argument about services versus scopes. All of that was
-machinery for one goal: **start it, disown it, and know whether the exec worked.**
-
-Windows gives the same three properties in one call. `os.startfile(path)` is `ShellExecuteW`,
+Nothing here holds a running application. `os.startfile(path)` is `ShellExecuteW`,
 which hands the request to Explorer. The launched process is a child of *Explorer*, not of us:
 it does not die when this process exits, it inherits none of our handles, and there is no PID
-to track or reap. It raises `OSError` when the shell cannot start the thing, which is the
-`Type=exec` guarantee — did the launch actually happen — arriving as an exception instead of
-as an exit code.
-
-So the three hardest parts of launching a long-lived process are, again, simply not this
-program's problem. Roughly 120 lines of systemd argv construction deleted, and nothing that
-was protecting anybody went with them.
+to track or reap. It raises `OSError` when the shell cannot start the thing, so a
+failed launch is reported rather than announced as a success.
 
 ## Why the shortcut is launched, and not the .exe it points at
 
@@ -117,16 +105,11 @@ TIMEOUT_S = 10
 # goes through it, which is what lets `tools/verify_launch.py` prove the launch without opening
 # a window — the same trick `os_controller.refuse()` uses to test a blocklist without running
 # anything.
-#
-# On the Pi these were `_run` and `_which`. They are `_start` and `_exists` now — still two,
-# because there are still exactly two questions this module asks the operating system: "is
-# that program really there?" and "start this". What went away is the argv between them.
 _start = getattr(os, "startfile", None)
 
 # The second seam, and it is a genuine second touchpoint rather than a testing convenience:
 # "does this file exist" is a question about the machine, asked at launch time, and it is the
-# whole of guard 2. It was `shutil.which` on the Pi and it is `os.path.exists` here, for the
-# same reason and with the same seam around it.
+# whole of guard 2.
 _exists = os.path.exists
 
 
@@ -134,12 +117,7 @@ _exists = os.path.exists
 class Display:
     """Whether there is a screen to open something on, as of right now.
 
-    A much smaller thing than it was. On the Pi this held `XDG_RUNTIME_DIR`, the Wayland socket
-    name, the D-Bus address and every socket found, because the socket name changed whenever
-    the compositor restarted and a value baked into a config file was right until the first
-    session restart and silently wrong forever after.
-
-    Windows has no such moving part: a logged-in interactive session has a desktop, and
+    A logged-in interactive session has a desktop, and
     `GetSystemMetrics(SM_CMONITORS)` counts the monitors attached to it.
 
     **The `no-display` outcome is kept even so**, and not out of sentiment. It is reachable

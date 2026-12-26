@@ -49,12 +49,6 @@ LOG = logging.getLogger("oddball.persona")
 # the turn FAST: the fallback only starts after the primary has spent `CLOUD_TIMEOUT_S` failing,
 # so every question still costs twenty wasted seconds first.
 #
-# The measured failure was not one bad call. It was **eight consecutive** dead calls
-# (2026-09-15), and paying 20s to rediscover the same thing eight times is exactly the waste
-# `engine/quota.py` was written to stop — *"Remember. Without this, EVERY subsequent turn still
-# pays a round trip to be told the same thing."* Same argument, different provider, so: same
-# remedy.
-#
 # Two failures, not one, because a single timeout is genuinely a blip and the character should
 # not desert its own provider over one bad minute.
 FAILURES_BEFORE_LATCH = 2
@@ -114,11 +108,6 @@ TOOL_RAN_ANYWAY = {
 }
 
 # Verbatim from brains/local.py. Do not "improve" the wording — it is the character.
-#
-# **One word has been changed, and only because it is a FACT rather than a character trait.**
-# The Pi was retired on 2026-08-26; he runs on LB's Windows PC. A persona that introduces
-# itself as living on hardware that is in a drawer will say so out loud the first time anybody
-# asks it where it lives, and it did. The grin, the oddness and the brevity are untouched.
 PERSONA = (
     "You are Mr Odd Ball: a blue cartoon ball with two big eyes and a wide toothy grin, "
     "living on the Windows PC on LB's desk. LB is an electrical engineering student. "

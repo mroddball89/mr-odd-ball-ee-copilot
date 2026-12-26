@@ -23,12 +23,6 @@ AI: Based on current web results, the Raspberry Pi 5 is priced around $60 for th
 User Question: {question}
 """ + SPOKEN_INSTRUCTION
 
-# extract_text_content used to live here. It was the right idea in the wrong place — the
-# hardware and math agents needed it too and did not have it, so their answers came back as
-# stringified block lists with kilobytes of base64 signature inside. It now lives in
-# engine/llm_text.py and is imported above, so there is one copy and the next agent added
-# cannot forget it.
-
 
 def propose_web_search(query: str) -> Response:
     """Work out what to search for, and ask. **Nothing is sent to the internet here.**

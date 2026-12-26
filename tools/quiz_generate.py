@@ -29,12 +29,6 @@ candidate blocks in it and dropped all 35, twice, over two separate filings, and
 D3: the free tier is counted in REQUESTS, twenty per model per day. So the rule here is **one
 call per document, at FILING time** — not one per question, and never one at quiz time.
 
-That is the trade LB chose on 2026-09-09, in his words: spend one request up front, write the
-questions to disk, and keep the asking and the marking completely local and free forever after.
-A deck generated once from a chart he uploads in September is still being asked in December at
-no cost, because `tools/quiz_grade.py` never needed a model to mark an answer and still does
-not.
-
 The failure mode this avoids is the one the original instruction was written against: a bank
 that costs a request every time it is opened, and dies at question twenty-one.
 

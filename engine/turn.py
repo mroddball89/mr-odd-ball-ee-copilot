@@ -19,12 +19,6 @@ Kept out of the entry point so that file stays an entry point instead of acquiri
       -> state=speaking, mic gated, lip-synced
       -> rest
 
-**What changed in the merge.** This file used to hold the tier ladder — Tier 0's router, then
-`classify()`, then Tier 1 streaming or Tier 3 whole. All of it is now one call to
-`Engine.ask()`, and that is the point of the merge: `router.py` decides who answers, and this
-file goes back to being about audio and nothing else. `_escalate` and `_act` are gone; what is
-left is capture, transcribe, show, speak.
-
 **Why the greeting is conditional.** It used to play on every wake, and the microphone is
 muted while he talks — so "Hey Mr Odd Ball, what time is it?" in one breath was impossible:
 the question landed while he was deaf. His face changing *is* the acknowledgment, which is the
@@ -52,12 +46,6 @@ from orchestrator import credible
 from orchestrator.classify_yes import is_yes
 
 LOG = logging.getLogger("oddball.turn")
-
-# `_ask_permission` used to live here, and it is gone on purpose. It asked the yes/no question
-# AND decided what the answer meant AND performed the consequence — three jobs, and the middle
-# one is now `orchestrator/classify_yes.is_yes` while the outer two are `Engine`'s. What is
-# left in this file is `_answer`, which captures the reply and hands it straight back to the
-# Engine. One place decides what a "yes" does; this file only supplies the ears.
 
 
 @dataclass
@@ -88,9 +76,6 @@ class Timings:
 
         Deliberately excludes the hangover, which is time you spent not talking, and excludes
         playback, which is him talking. It is the gap you actually experience as a delay.
-
-        `brain_s` is inside it from Phase 2 onward: on a Tier 1 or Tier 3 turn the model is
-        part of the wait, and leaving it out would report a number LB does not experience.
         """
         return self.stt_s + self.route_s + self.brain_s + self.synth_s
 
@@ -434,9 +419,6 @@ class Turn:
     def _answer(self, heard: str, t: Timings, truncated: bool = False) -> None:
         """Hand the transcript to the Engine, show the cards, say the speech.
 
-        The whole of the old Tier 0 / classify / brains branch collapses into `Engine.ask()`.
-        That is the merge: one dispatcher, and this file goes back to being about audio.
-
         `truncated` is the one piece of AUDIO knowledge the Engine cannot work out for itself:
         that this transcript is the front of a sentence and the rest was never recorded. It was
         known here all along — `run()` has written `hit max_s` into the turn extras since the
@@ -462,11 +444,6 @@ class Turn:
         self._bridge.set_state(self._thinking)
         response = self._engine.ask(text)
         t.intent = response.route
-        # "typed" only. The Engine's own extras are copied across by `_deliver`, which BOTH
-        # paths go through — doing it here as well appended them twice, and the turn line read
-        # `typed, deadline reminder (5), deadline reminder (5)`. Nine turns in the log to
-        # 2026-09-06, every one of them typed, because the spoken path never had the second
-        # copy. Cosmetic in the end: the card itself is added once, inside `Engine.ask`.
         t.extras.append("typed")
         t.route_s = time.monotonic() - began
 
@@ -563,18 +540,8 @@ class Turn:
         1. **Voice**, because it is instant and it is how LB actually answers.
         2. **A click** on the HUD, which beats voice because it is unambiguous.
 
-        ## The camera used to be the third, and was removed 2026-08-29
-
-        A thumbs up at the camera was the fallback for a yes Whisper could not hear. It worked,
-        and it was still the wrong trade: it cost a subprocess and ~2.2 seconds (D15) on the
-        turns that needed rescuing, and on 2026-08-29 at 19:52 it cost **20 seconds** on a turn
-        that did not — `gesture read timed out after 20s`, on a machine with no camera
-        attached, to approve a launch LB then approved by saying "Yes".
-
-        The rescue it offered is available more cheaply from the retry that is already here.
-        Saying "yes" again is faster than any camera path, and a decline is what silence means
-        at this gate either way. Two channels that cost nothing beat three where the third
-        charges every gate for the benefit of a few.
+        A third channel, a thumbs-up to the camera, was removed 2026-08-29: saying "yes" again
+        is faster, and silence at this gate declines either way.
 
         Returns:
             The answer as text. "" means nothing readable arrived, and `Engine.ask("")`

@@ -5,21 +5,10 @@ Purpose: Answer what can be answered with no model at all.
 Author:  LB
 Date:    2026-08-12 (renamed from orchestrator/router.py 2026-08-19)
 
-**Renamed, not repurposed.** This was `orchestrator/router.py` and Tier 0 of the standalone
-assistant. In the merged copilot the *tier system* is gone — `router.py` at the repo root is
-the one thing that decides who answers, and it does it with a Gemini structured-output call.
-What survives here is the other half of the old file's job: the instant-answer tables. It is
-now reached as one destination among nine, `AgentRoute.UTILITY`, rather than as a tier that
-sits in front of everything.
-
-The rename matters because two modules called `router.py` doing different jobs is a trap, and
-because "Tier 0" no longer names anything in this repo.
-
 D2's claim is that most of what you ask a desk assistant every day needs no intelligence:
 the time, the date, an acknowledgement. Those answers should be **instant and free**, and the
-language model should only ever see what is left. That claim is unchanged by the merge — it is
-now the argument for why `UTILITY` exists at all, and why it is the one route that costs
-nothing and returns in microseconds.
+language model should only ever see what is left. That is why the
+`UTILITY` route exists: it costs nothing and returns in microseconds.
 
 Everything here is a **pure function of a string**, so the whole tier is tested with no audio,
 no model, and no clock — `now` is injected for exactly that reason.
@@ -109,11 +98,6 @@ def _is_bare(text: str, phrases: tuple[str, ...], filler: frozenset[str],
     but `filler` — so "okay, goodnight" is a dismissal while "I bought it at the goodbye sale"
     is not, and "hey mr odd ball" is a doorbell while "what does mr odd ball run on" is a
     question to answer.
-
-    Extracted 2026-08-23 because this algorithm had been written out three times over —
-    `_is_dismissal`, `is_wake`, and the social intents that needed it before they could be
-    promoted in front of the router. Three copies of the one rule that holds D38 back is three
-    places for it to drift apart.
 
     `filler` stays a PARAMETER because it is precisely the part that must not be shared: "hey"
     is filler around a dismissal and is the entire point of a wake phrase, and sharing one set
@@ -601,11 +585,7 @@ INTENTS: list[tuple[str, Callable[[Query], bool], Callable[[Query, datetime], st
     # date" is. Keeping the subject next to the interrogative is what tells them apart, and
     # it also stops "what's the weather today" being answered with the calendar.
     ("date",     lambda q: _any(q.text, *_DATE_PHRASES), _say_date),
-    # DISMISSAL — the other half of the wake word, added 2026-08-14 with conversation mode.
-    #
-    # Until now a turn always ended by going straight back to sleep, so there was nothing to
-    # dismiss. Now he stays listening between exchanges, which means he needs a way to be told
-    # to stop — and LB asked for one by name.
+    # DISMISSAL — telling him to stop listening.
     #
     # ABOVE `stop`, and that is a collision, not a preference. "that's all" and "never mind"
     # are both ways of calling something off, but only one of them means "and go away": `stop`
@@ -640,8 +620,6 @@ INTENTS: list[tuple[str, Callable[[Query], bool], Callable[[Query, datetime], st
     ("ack",      lambda q: _is_bare(q.text, _ACK_PHRASES, _ACK_FILLER), _say_ack),
 ]
 
-# What he says when Tier 0 has nothing. Phase 2 replaces this branch with the local model
-# rather than replacing the tier — that is the whole point of D2.
 FALLBACK = "I don't know how to do that yet."
 NOTHING_HEARD = "I didn't catch that."
 

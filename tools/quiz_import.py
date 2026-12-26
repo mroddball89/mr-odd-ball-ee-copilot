@@ -579,10 +579,6 @@ def guess_subject(path: Path, text: str = "") -> str:
 #     2. Which band is the multiplier on a 4-band resistor?
 #     The third
 #
-# There is no key section and no "Answer:" marker, so `_parse_numbered` finds the questions,
-# fails to find anything to answer them with, and drops every one. Measured 2026-09-09 on LB's
-# own trig packet: 35 questions found, 35 dropped, a bank left empty.
-#
 # ## Why the stem has to look like a question, and why that rule is the whole safety argument
 #
 # "The last line of the block is the answer" is true of a study guide and false of nearly

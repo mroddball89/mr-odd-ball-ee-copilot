@@ -5,13 +5,8 @@ Purpose: Did LB say yes?
 Author:  LB
 Date:    2026-08-12 (extracted from orchestrator/classify.py 2026-08-19)
 
-The tier system is gone from this repo — `router.py` decides who answers now, and
-`classify.py` went with it. **This function did not**, because it has nothing to do with
-tiering: it reads a spoken yes or no, and the permission gates need exactly that.
-
-It was proven against the cloud boundary in the standalone assistant, where the cost of
-getting it wrong was spending the network without being asked. Here the cost is running a
-shell command on the Pi without being asked, which is strictly worse, so it arrives unchanged.
+Reads a spoken yes or no for the permission gates. It decides nothing else; `router.py` picks
+who answers.
 
 ## None is not False
 
@@ -153,11 +148,6 @@ def is_yes(transcript: str) -> bool | None:
 
 def approve_at_keyboard(prompt: str = "   Allow execution? (y/n): ") -> bool:
     """Ask for approval at the terminal. **Only a typed `y` returns True.**
-
-    The blocking terminal gates in `agents/os_agent.py` and `agents/web_agent.py` both used to
-    call `gesture_control.approve_by_gesture_or_keyboard`, which tried the camera first and
-    fell through to this. The camera is gone (2026-08-29) and what was left was identical in
-    both files, so it lives here once instead of twice.
 
     Deliberately stricter than `is_yes` and it stays that way. `is_yes` reads a SPOKEN answer,
     where "sure" and "go ahead" are what a person actually says and refusing them would make

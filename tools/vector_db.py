@@ -7,18 +7,12 @@ Date:    2026-08-18 (retriever added, paths fixed 2026-08-19)
 
     python tools/vector_db.py          # build (or rebuild) the store from data/
 
-## Two bugs fixed on 2026-08-19, both about paths
+## Paths are absolute
 
-`CHROMA_PATH` was `"../chroma_db"` and `DATA_PATH` was `"data"` — both relative to the
-**current working directory**, not to the repo. That meant the database was written one level
-ABOVE the project, outside anything git or the `tar`-over-ssh deploy would carry, and it moved
-depending on where you happened to run Python from. Under a systemd unit the working directory
-is not the repo at all, so on the Pi it would have built somewhere else again.
+`CHROMA_PATH` and `DATA_PATH` are derived from this file's own location, so the store does not
+move with the working directory.
 
-Both are now absolute, derived from this file's own location, the same way
-`orchestrator/settings.py` does it.
-
-## And one that mattered more: nothing read from this
+## Why `get_retriever()` exists
 
 The store was built and then never queried. `agents/firmware_agent.py` prompted Gemini with
 chat history alone, so datasheet questions were answered from model memory — which is exactly

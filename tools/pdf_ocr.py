@@ -16,10 +16,8 @@ Date:    2026-08-29
     datasheets: 3 page(s) carried NO extractable text - esp32devkitv1_schematics.pdf,
                 pi_cam3.pdf, pi_cam3_noir_wide.pdf
 
-That was the honest thing to print and it was as far as it went. On 2026-08-29 LB uploaded
-`esp32devkitv1_schematics.pdf`, was told "its text is being indexed in the background", and
-the file contributed **zero chunks** — the sentence was true about the intent and false about
-the outcome. Ask him about that board's pinout and the store has nothing to retrieve.
+Reporting it is not enough: such a file is filed, announced as "being indexed", and adds nothing
+to search. This module reads it.
 
 ## Rendering the PAGE, not extracting its images
 
@@ -31,10 +29,6 @@ time.
 So the page is RASTERISED whole and read once. `pypdfium2` does the rendering — permissively
 licensed, a self-contained wheel, no system binary to install (which is what rules out
 `pytesseract`, whose engine is a separate download, and `pdf2image`, which needs poppler).
-
-`rapidocr-onnxruntime` does the reading, and it is the natural fit rather than a new
-dependency class: this repo already runs `onnxruntime` for the wake word and Piper, so the
-OCR models sit on a runtime that is present and warm.
 
 ## The DPI is measured, and the measurement is a correction
 

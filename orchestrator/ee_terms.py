@@ -49,12 +49,8 @@ is enforced elsewhere, by `tools/verify_define.py`.
 
 ## Provenance
 
-The `circuits` rows below were written by hand on 2026-08-15 — the foundational terms, where
-the definition is not in dispute, seeded deliberately so that the integration path was proven
-by content nobody has to second-guess.
-
-The remaining subjects come from `training/ee_encyclopedia.ipynb`, which drafts each entry by
-**compressing a fetched source passage** rather than recalling from model weights, adjudicates
+The `circuits` rows were written by hand. The rest were drafted by a notebook, since deleted
+(git history: `training/ee_encyclopedia.ipynb`), which made each entry by **compressing a fetched source passage** rather than recalling from model weights, adjudicates
 it against a second model from a different family, and mines what `tiny.en` actually hears for
 each term. Its output is a review queue; `media/data/*-ee-provenance.csv` records the source
 of every entry that ships.
@@ -608,10 +604,6 @@ EE_ROWS: tuple[tuple[str, str, tuple[str, ...], str], ...] = (
      'A wye connection is part of a circuit transformation used to simplify network analysis. Its name comes from the shape of the circuit diagram, which looks like the letter.'),
 
     # ============================================== acronyms and bench vocabulary
-    #
-    # Added 2026-08-19, from a measurement rather than a hunch. media/scripts/measure_turn.py
-    # timed ten UTILITY questions; nine were answered from these tables in 0.61-1.14s and one,
-    # "what does i2c stand for", missed and fell through to the persona agent at 2.20s.
     #
     # The table had `mosfet` and `capacitance` and 325 others, and not one of the acronyms an
     # embedded student says out loud all day. Under D3's 20-requests-per-day ceiling a miss is

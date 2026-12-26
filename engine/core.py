@@ -341,14 +341,8 @@ def _failure_line(exc: Exception, *, where: str = "", record: bool = True) -> st
 
     ## Why the ledger is written from here
 
-    On 2026-09-04 the quiz explanation call failed five times in one session with the same
-    ImportError. Every one was logged at ERROR with a full traceback — and **the mistake ledger
-    recorded none of them**, because `explain_quiz_answer` is documented as never raising: it
-    catches, returns a sentence, and `Engine.ask` sees a turn that succeeded.
-
-    That is not a bug in the quiz agent. It is the consequence of hanging the instrument on the
-    exception boundary in a codebase whose whole style is to never let an exception reach one.
-    Every well-written `except` was a hole in the memory.
+    Recording only at the exception boundary misses every failure that is caught and answered
+    gracefully, which is how most of this codebase handles them.
 
     `_failure_line` is the seam that does not have that problem, and it is already the
     convention: `agents/quiz_agent.py` imports it across a package boundary precisely so a
@@ -623,12 +617,6 @@ class Engine:
                 # rather than guess: a wrong latch costs a day of silence, and rediscovering an
                 # exhausted bucket is cheap. Guessing was only ever worth it when the retry was
                 # expensive.
-                #
-                # **"Cheap" was 0.2s at `LLM_MAX_RETRIES=0`; it is ~3s at the 3 configured on
-                # 2026-10-01**, because three attempts add ~1s + ~2s of backoff before the 429
-                # is believed. Still cheap, and still far from the 217s that made guessing
-                # tempting — but it is no longer free, and this is the line that would have
-                # gone quietly out of date.
                 for model in named:
                     quota.note(model, exc)
                 t.extras.append(f"quota latched: {','.join(named) if named else 'none (unnamed model)'}")
@@ -1062,11 +1050,6 @@ class Engine:
         # `Turn` set `t.intent = "persona"` — which `run_voice.turn_finished` reads as NOT
         # dismissed, so the window stayed open and he carried on talking.
         #
-        # Measured 2026-08-29. LB said some form of "sleep" twelve times; every one cost a
-        # router call and a persona call, and not one of them put him to sleep. He was still
-        # answering three turns later. That is the whole of the day's OpenRouter allowance —
-        # 50 requests — spent failing to go away.
-        #
         # The route is the literal "sleep" rather than an `AgentRoute`: no agent answers a
         # dismissal, the reply is canned, and this string is the signal the voice loop is
         # already looking for.
@@ -1325,13 +1308,6 @@ class Engine:
         **Every word spoken here is generated from the RESULT of a move that already happened.**
         That is the entire point of the route existing, and it is worth stating as a rule rather
         than leaving as a property of the code, because the bug it replaces was not a crash.
-
-        On 2026-09-08 LB asked for two PDFs to be filed as quizzes. The request missed every
-        matcher, went to the general agent, and came back "Filed resistorcharts.pdf and trig
-        limits 2.pdf as quizzes. They're being indexed now" — a fluent paraphrase of the real
-        tool's return string, which was in that agent's PREVIOUS CONTEXT from a genuine filing
-        two days earlier. Both files were still in the inbox the next morning. Nothing in the log
-        between the request and the reply. He had described the work instead of doing it.
 
         A reply built from `process_inbox_file`'s return value cannot do that: the sentence does
         not exist unless the move did. When the move fails, what LB hears is the failure.

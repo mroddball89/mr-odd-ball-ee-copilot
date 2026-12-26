@@ -315,11 +315,6 @@ class HudBridge:
         self.broadcast_threadsafe({"type": "mouth", "value": max(0.0, min(1.0, float(value)))})
 
     # --- the chat channel ----------------------------------------------------------------
-    #
-    # Added 2026-08-19 for the merged copilot. The rig was a face; it is now a face with a
-    # transcript and a card column beside it, because a firmware answer contains a C snippet
-    # and a register table, and neither of those can be said out loud (engine/split.py).
-
     def say_line(self, role: str, text: str) -> None:
         """One line of the transcript. `role` is "you" or "oddball"."""
         if text and text.strip():

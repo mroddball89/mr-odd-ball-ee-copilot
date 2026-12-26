@@ -100,20 +100,10 @@ class Transcriber:
 def build_model(name: str = "tiny.en", compute_type: str = "int8", cpu_threads: int = 4):
     """Load a faster-whisper model, downloading it once into models/whisper/.
 
-    `cpu_threads` is passed explicitly: the Pi 5 has four cores and leaving this to the
-    default measurably wasted them.
+    `cpu_threads` is passed explicitly because faster-whisper's default measurably wasted cores.
 
-    Sizes measured on the Pi (int8, 4 threads, the decode arguments above), nine synthesised
-    commands:
-
-        tiny.en   1.05-1.40s   7/9 exact
-        base.en   2.03-2.49s   8/9 exact
-
-    `tiny.en` is the default because it is the only one that fits PLAN.md's under-2s turn once
-    ~0.4s of Piper synthesis is added. Most of what it gets wrong survives the reflex router,
-    which matches on keywords rather than whole sentences — "What is today?" still routes to
-    the date. **This was measured on synthesised speech, not on LB's voice**, so treat the
-    accuracy figure as indicative and switch to base.en if he is misheard in practice.
+    The running assistant takes `name` from `[stt] model` in config/oddball.toml, where the
+    measured comparison of the sizes is. `tiny.en` is only the default for a bare call.
     """
     from faster_whisper import WhisperModel
 

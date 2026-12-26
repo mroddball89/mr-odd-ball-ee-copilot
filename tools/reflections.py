@@ -332,12 +332,6 @@ def note(kind: str, what: str, why: str, lesson: str = "") -> bool:
 
     ## Why this merges rather than appends
 
-    Appending was the original behaviour and it was measured wrong on 2026-09-04: of 37 entries,
-    **22 were slow-turns carrying the identical lesson**, eight of them for false-wake noise
-    ('ball.', 'Okay.', 'Mr. Albo.'). Six of those rode on every agent prompt, which meant the
-    PAST MISTAKES block — the thing that costs tokens on every question LB asks — was six copies
-    of one sentence about the persona path being slow.
-
     One entry with `count = 22` says strictly more than twenty-two entries did, in a
     twenty-second of the space, and it says the thing that matters: this is systemic.
 

@@ -21,13 +21,7 @@ if __package__ in (None, ""):                                          # pragma:
 #
 # ## The name
 #
-# `conversation_memory.json` since 2026-09-04. It was `sd_card_memory.json`, which was accurate
-# on the Pi — the whole repo lived on a removable card, and the 15-day reminder below exists
-# because that card was the only copy. The Pi was retired on 2026-08-26; this is a Windows 11
-# box with fixed drives and no card in it, and a filename that describes hardware nobody has is
-# a filename that makes people ask what it means.
-#
-# `_adopt_legacy_file` moves the old one across on first run, so nothing is lost. It is meant to
+# It was `sd_card_memory.json` until 2026-09-04. `_adopt_legacy_file` moves the old one across on first run, so nothing is lost. It is meant to
 # be deleted once every checkout has started once.
 LEGACY_FILENAME = "sd_card_memory.json"
 FILENAME = "conversation_memory.json"
@@ -51,14 +45,6 @@ FILENAME = "conversation_memory.json"
 # arriving from the other direction: an OLD file, and a NEW harness that became a writer to it.
 # `ODDBALL_MEMORY_FILE` is the same escape hatch `ODDBALL_VAULT_DIR` gives the other three.
 #
-# **And an escape hatch nobody knows about does not get used.** On 2026-09-04 this file was
-# measured 60% test fixture again — the quiz harnesses added on 2026-09-02 drive a real
-# `Engine.ask()` and never set the variable, exactly as `verify_notes.py` had not in August.
-# Two harnesses fixed by hand, a third arriving by the same route, so the third fix is not
-# another hand-edit: `harness_env.harness_memory_file()` asks whether this process is a harness
-# at all, and a harness that never heard of any of this gets a temp file anyway.
-# See `tools/harness_env.py` for why a name-based test is allowed to be crude.
-
 
 def _default_memory_file() -> str:
     """Where the conversation log lives, in order of authority.

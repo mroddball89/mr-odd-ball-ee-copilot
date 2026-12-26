@@ -143,13 +143,7 @@ if _problem:
         f"  Content: GOOGLE_API_KEY=AIza...        <- the actual key, not this text\n\n"
         f"Get one from https://aistudio.google.com/apikey — the free tier is "
         f"{FREE_TIER_DAILY_LIMIT} requests per model per day.\n\n"
-        # PowerShell, because this is where he runs now. This block used to give the bash
-        # recipe (`read -rs KEY && ... && chmod 600`) prefixed "On the Pi" — and after the
-        # port it printed those commands beside a Windows path, which is advice that
-        # cannot be followed on the machine showing it. A wrong instruction is worse than
-        # no instruction: it sends the reader to look for a shell they do not have.
-        #
-        # `Read-Host -AsSecureString` for the same reason the bash version used `read -rs`:
+        # `Read-Host -AsSecureString`,
         # so the key is not echoed, and does not land in PSReadLine's history file, which
         # keeps every command ever typed in plain text. `tools/os_controller.py` refuses to
         # read that file for exactly this reason, so it would be poor form to fill it.

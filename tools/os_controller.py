@@ -94,13 +94,6 @@ The single refusal was `shutdown /s /t 0`, and it was luck: `shutdown` happens t
 the same on both systems. `tools/verify_os_guard.py` was green throughout, because it tests
 Linux strings.
 
-So `FORBIDDEN` is now selected by platform at import. The Linux table is kept verbatim — the
-Pi stays runnable from this same tree — and `_WINDOWS` is a fresh table written against the
-Windows shapes rather than translated from the Linux one. Translation was tried on paper and
-is wrong twice over: `vssadmin delete shadows` (destroy the backups, then the files) and
-`iwr | iex` have no Linux equivalent to translate FROM, and half the Linux entries have no
-Windows meaning to translate TO.
-
 **`refuse()` is never allowed to be silent about which table it used.** `active_table_name()`
 exists so a harness can assert the running platform has a non-empty table, which is the check
 that would have caught this on day one.

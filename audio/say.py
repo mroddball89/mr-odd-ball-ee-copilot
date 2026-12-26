@@ -426,24 +426,13 @@ class Speaker:
 
             # WAKE THE SINK BEFORE THE FIRST REAL SAMPLE.
             #
-            # PipeWire suspends an idle output node, and resuming it swallows the start of
-            # whatever arrives. Measured on the Pi 2026-08-15 with `pw-dump`:
-            #
-            #     node: alsa_output.platform-107c701400.hdmi.hdmi-stereo   state: "suspended"
-            #
-            # LB heard that as "the beginning is inaudible" — the first word clipped on every
-            # reply, worst after a pause, which is exactly when the node has had time to
-            # suspend. Writing silence first pays the wake-up cost where nothing is lost.
+            # An idle output device can suspend, and resuming it clips the first word of the
+            # reply. Writing silence first pays that cost where nothing is lost.
             #
             # It goes BEFORE on_start() and before the envelope loop on purpose. Padding the
             # audio without padding the animation is the whole point: his mouth still begins
             # with the first real syllable. Pad both and the clipping is gone but the lip-sync
             # is out by the padding, which trades one visible fault for another.
-            #
-            # Fixing it here rather than in WirePlumber (`session.suspend-timeout-seconds=0`)
-            # is deliberate: this travels with the deploy, survives a rebuild of the Pi, and
-            # does not hold an HDMI sink awake forever for a device that talks a few times an
-            # hour.
             priming = int(rate * self._prime_ms / 1000.0)
             if priming > 0:
                 stream.write(np.zeros(priming, dtype=np.float32))

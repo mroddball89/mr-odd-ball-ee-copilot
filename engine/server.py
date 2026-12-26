@@ -308,13 +308,6 @@ def pending_uploads(inbox: Path | None = None) -> list[Path]:
 
     Dotfiles are not uploads. `data/inbox/.gitkeep` is committed so the directory survives a
     fresh clone, and `.DS_Store` and `Thumbs.db` arrive at the same door.
-
-    This lives here, in the layer with no dependencies, and `tools/file_manager.inbox_files`
-    calls it — because the first deploy to the Pi had the two counting differently. `/healthz`
-    reported `"waiting": 1` while the startup line that fires on a non-empty inbox stayed
-    silent, and both were describing the same empty directory. Two answers to one question is
-    how they disagree, which is the argument `engine/core.py` already makes about the
-    conversation log living in exactly one place.
     """
     inbox = inbox or INBOX_DIR
     if not inbox.exists():
