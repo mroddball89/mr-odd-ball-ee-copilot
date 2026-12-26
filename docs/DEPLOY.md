@@ -4,10 +4,8 @@ This is the file to read when something breaks. It documents the machine he runs
 to exist before he starts, and the failure modes that have actually happened — with the
 measurement beside each one, so you can tell "this is the known problem" from "this is new".
 
-**He runs where he is authored.** There is no deploy step. Until 2026-08-26 he lived on a
-Raspberry Pi 5 and this file was 1,300 lines of tarballs, staged pip installs, `apt` packages,
-udev rules and a boot race against a Wayland compositor. All of it is gone, and that is the
-single largest thing the port bought: the repo you edit is the repo that runs.
+**He runs where he is authored.** There is no deploy step: the repo you edit is the repo that
+runs. The Raspberry Pi he ran on until 2026-08-26 is retired.
 
 ---
 
@@ -23,19 +21,8 @@ single largest thing the port bought: the repo you edit is the repo that runs.
 | Repo | `C:\Users\user\OneDrive\Desktop\EE_copilot_project\MR_ODD_BALL` |
 | Branch | `oddball-integration` |
 
-### Python 3.12 here, but nothing requires it any more
-
-The one hard version constraint this project ever had was `mediapipe`, which publishes no
-working wheel for 3.13 — it installs and then SIGKILLs at XNNPACK delegate creation. It was
-the hand tracker behind the gesture pointer and the thumbs-up approval, and **all of it was
-removed on 2026-08-29** at LB's call: approval by voice already worked, and the camera charged
-every gate for a rescue only a few needed. The measured cost that ended it is in the log —
-`gesture read timed out after 20s`, on a box with no webcam, for a launch he then approved by
-saying "Yes".
-
-So this box runs 3.12.10 because that is what is installed, not because anything needs it.
-Nothing in `requirements.txt` now objects to 3.13. The Pi-era sidecar venv
-(`tools/install_gesture_venv.sh`, 400 MB) was already gone with the rest of the Pi tooling.
+This box runs Python 3.12.10 because that is what is installed; nothing in `requirements.txt`
+objects to 3.13.
 
 ---
 
@@ -46,11 +33,11 @@ Nothing in `requirements.txt` now objects to 3.13. The Pi-era sidecar venv
 ```powershell
 python -m venv venv
 venv\Scripts\pip install -r requirements.txt
+venv\Scripts\pip install --no-deps "openwakeword>=0.6.0"
 ```
 
-One pass, no staging. The Pi needed the install split into hand-written groups so a pip
-resolver backtrack stayed isolated to one group; with 32 GB it resolves in one go. The
-hand-grouping is gone and so is `stage_install.sh`.
+openWakeWord supplies the speech detector that decides when you have stopped talking. No wake
+word is loaded.
 
 `PyQt6-WebEngine` is ~150 MB and is the largest single item. It is what renders his face — see
 [The face](#the-face-pyqt6--qtwebengine).
@@ -71,7 +58,7 @@ $k = Read-Host 'paste the key' -AsSecureString
 
 `engine/models.py` validates it at import and exits with this recipe if it is missing or
 malformed. Every harness runs **without** a key, deliberately — see
-[Verifying](#verifying-27-harnesses-no-key-no-hardware).
+[Verifying](#verifying-45-harnesses-no-key-no-hardware).
 
 ### 3. The model files
 
@@ -79,7 +66,6 @@ Gitignored, because they are large, and they do not arrive with a `git clone`:
 
 | File | Size | Where from |
 |---|---|---|
-| `models/hey_mr_odd_ball.onnx` | ~1 MB | the trained wake word. Not loaded since 2026-09-23 — only `--wake-word` and the harnesses read it. Back it up anyway; it is the baseline any retrain is measured against |
 | `voices/en_US-joe-medium.onnx` | ~63 MB | `python -m piper.download_voices en_US-joe-medium --data-dir voices` |
 | `models/whisper/` | ~75 MB | downloaded automatically on first STT use |
 
@@ -128,9 +114,7 @@ mode of a stale copy is that pulling appears to change nothing.
 
 ### What autostart does NOT do
 
-**There is no restart-on-failure.** The Pi's systemd unit had `Restart=on-failure`,
-`RestartSec=5` and gave up after 3 failures in 5 minutes. `shell:startup` has no equivalent: if
-he falls over at 3am he stays down until the next logon.
+**There is no restart-on-failure.** If he falls over at 3am he stays down until the next logon.
 
 Task Scheduler can do it and is the upgrade path. It is deliberately not used yet, because a
 scheduled task is far harder to see, disable, or reason about than a shortcut in a folder you
@@ -144,7 +128,7 @@ Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='pythonw.exe'" 
   Where-Object CommandLine -match 'main\.py|float\.py' |
   Select-Object ProcessId, CommandLine
 Get-Content data\oddball.log -Tail 20 -Encoding utf8
-Get-Content dataace.log    -Tail 20 -Encoding utf8
+Get-Content data\face.log    -Tail 20 -Encoding utf8
 ```
 
 **`-Encoding utf8` is required, not cosmetic.** The Python processes write UTF-8 — `main.py`
@@ -157,7 +141,8 @@ separate because they interleave badly: the face logs a retry every few seconds 
 server is still loading models, which buries the assistant's startup output at exactly the
 moment you are trying to read it.
 
-To stop him: `Get-Process python, pythonw | Stop-Process`.
+To stop him, use the process ids from the first command: `Stop-Process -Id <id>`. Stopping every
+`python` process by name would also stop anything else you have running.
 
 ---
 
@@ -184,19 +169,6 @@ transparent *together*. pywebview drives WebView2, whose transparency is a
 directly — `WA_TranslucentBackground` on the window, `page().setBackgroundColor(transparent)`
 on the view.
 
-It is ~150 MB against WebView2's zero, and on this hardware that costs nothing. It is the first
-place the new machine actually bought something the Pi could not have afforded.
-
-### What replaced each labwc rule
-
-| labwc / GTK4 | Qt6 / Win32 |
-|---|---|
-| `set_decorated(False)` | `Qt.FramelessWindowHint` |
-| `<rule> keep-above` | `Qt.WindowStaysOnTopHint` → `WS_EX_TOPMOST` |
-| `<rule> skipTaskbar` | `Qt.Tool` |
-| `set_background_color(0,0,0,0)` | `WA_TranslucentBackground` + page background |
-| `Gtk.EventControllerKey` (CAPTURE) | `QShortcut` with `WindowShortcut` context |
-
 ### `--click-through`, and why it is off by default
 
 A frameless always-on-top window swallows every click inside its rectangle — including the
@@ -216,13 +188,12 @@ click-through with `?solo=1`. `float.py` warns on stderr if you do not.
 
 It exists because of a real reboot on 2026-08-22: the service reported ready, the window
 started, and **port 8765 was not bound until several seconds later** — it binds only after
-faster-whisper and an onnxruntime wake model have loaded. The face's own JavaScript retries its
+faster-whisper has loaded. The face's own JavaScript retries its
 WebSocket forever, and that is not enough, because **the page itself is fetched over HTTP from
 the same port**. When that GET fails there is no page, so there is no JavaScript, so nothing
 retries anything.
 
-`shell:startup` gives *less* ordering than systemd did — no `After=`, no `ExecStartPre`, no
-`wait_for_display.sh`. This retry loop is now the only thing preventing that bug. **Do not
+`shell:startup` gives no ordering at all. This retry loop is now the only thing preventing that bug. **Do not
 remove it, and do not replace it with a `timeout` in the batch file** — any fixed sleep is
 either too short (error on screen) or too long (he is late for nothing).
 
@@ -242,14 +213,14 @@ Everything is local: `sounddevice` (PortAudio) for capture and playback, Piper f
 faster-whisper for the ears. Nothing leaves the machine.
 
 ```powershell
-python audio\wake.py --list-devices
+python audio\mic.py                    # lists the microphones
 python audio\say.py --list-devices
 python audio\say.py "forty seven ohms"
 ```
 
 ### The device name needs a host-API suffix, and this WILL bite you
 
-`config/oddball.toml` has `[wake].device = "C270 HD WebCam), Windows WASAPI"`.
+`config/oddball.toml` has `[mic].device = "C270 HD WebCam), Windows WASAPI"`.
 
 That trailing `), Windows WASAPI` is not noise. **PortAudio exposes one physical device once
 per host API**, and Windows has four, so a bare `"C270"` matches all of them and `sounddevice`
@@ -263,60 +234,33 @@ Multiple input devices found for 'C270':
   [17] Microphone (Logi C270 HD WebCam), Windows WDM-KS
 ```
 
-On the Pi there was only ALSA, so one name meant one device. WDM-KS **cannot be opened for
-blocking reads**, which is what `mic_frames()` does; `--list-devices` marks those.
+WDM-KS **cannot be opened for
+blocking reads**, which is what `mic_frames()` does; the listing marks those.
 
 ### WASAPI needs `auto_convert`, or the stream will not open at all
 
-> **This paragraph replaced a wrong one.** It previously claimed WASAPI was chosen because it
-> opens the C270 at its native 48000 Hz, "an exact 3:1 decimation to the wake loop's 16000".
-> That was reasoning, not measurement, and it was wrong twice: nothing in this repo decimates,
-> and the stream would not have opened for it to try. Found by running
-> `python audio\wake.py --meter` before LB did.
-
-`SAMPLE_RATE_HZ` is 16000, because that is what openWakeWord's models take. **WASAPI is the
-only Windows host API that refuses a rate the hardware does not natively support**, and the
-error names nothing useful:
+The recorder works at 16000 Hz because that is what the speech models take. **WASAPI is the only
+Windows host API that refuses a rate the hardware does not natively support**, and the error
+names nothing useful:
 
 ```
 sounddevice.PortAudioError: Error opening InputStream:
     Invalid sample rate [PaErrorCode -9997]
 ```
 
-MME and DirectSound are compatibility shims and resample silently, which is why they open at
-16 kHz on any device and why this never surfaced until the wake device was pinned to WASAPI.
-
-`audio/wake.py::_wasapi_settings()` passes `sd.WasapiSettings(auto_convert=True)` when — and
-only when — the resolved device is on the WASAPI host API, turning on WASAPI's own sample-rate
-conversion. So the honest accounting is that **WASAPI costs a resample too**, the same one MME
-was doing invisibly. What it still buys is that it is not a shim, and that its converter is the
-better of the two. That is a smaller advantage than the original note claimed, and it is
-written down here rather than quietly corrected.
-
-If you ever repoint `[wake].device` at an MME or DirectSound entry, this returns `None` and
-nothing changes — it is a no-op everywhere it is not needed.
+`audio/mic.py::_wasapi_settings()` turns on WASAPI's own rate conversion, only when the chosen
+device is on WASAPI. MME and DirectSound resample silently and do not need it.
 
 Prefer a name substring over an index. Indices renumber when Bluetooth devices reconnect.
 
 ### Pin the microphone, or Bluetooth will move it
 
-`[wake].device` is pinned rather than left as `""` (system default) because of a measured
-failure: on 2026-08-13 wake scores collapsed to 0.153 against a 0.30 threshold. The cause was
-that connecting the Bose Flex 2 as a **speaker** silently moved the default **input** to its
-HFP telephone-grade microphone.
+`[mic].device` is pinned rather than left as `""` (system default), because connecting the Bose
+Flex 2 as a **speaker** silently moves the default **input** to its telephone-grade microphone.
 
 The Bose is connected to this machine too, so the trap is live here. Bonus: nothing opening the
 Bose's microphone also keeps it in A2DP rather than dropping to HFP, which is the difference
 between music and telephone quality on the way *out* as well.
-
-### The threshold is unfinished business
-
-`[wake].threshold = 0.76`, and wake has been scoring **0.17–0.28** against it.
-
-That number was fitted on the Pi. The C270 is the same microphone here — so the problem follows
-the hardware, not the platform — but the room, the distance and the 48 kHz WASAPI path are all
-different, and it has **not been re-measured since the move**. Do that before trusting it. It
-is why the typed channel exists, and the typed channel is not a convenience feature.
 
 ### PowerShell mangles Ω, µ and ° unless told not to
 
@@ -369,7 +313,7 @@ the blocklist is written against — changing silently depending on the machine.
 
 ### The blocklist, and the time it was 94% useless
 
-`tools/os_controller.FORBIDDEN` is 33 regex patterns applied to the normalised command **even
+`tools/os_controller.FORBIDDEN` is 34 regex patterns applied to the normalised command **even
 after you have approved it**. It is the weaker half of the pair and known to be: it stops a
 model that has misunderstood the question writing something sweeping and plausible, and a tired
 person saying yes to it. It does not stop a determined adversary and does not claim to.
@@ -396,8 +340,8 @@ import off Windows**, so the state where it loads with an irrelevant table is un
 rather than merely tested against.
 
 ```powershell
-python tools\os_controller.py           # table: windows (33 patterns), with a demo corpus
-python tools\verify_os_guard.py         # 105 checks
+python tools\os_controller.py           # table: windows (34 patterns), with a demo corpus
+python tools\verify_os_guard.py         # 130 checks
 python tools\verify_os_guard.py --probe # empty the list, confirm every refusal goes red
 ```
 
@@ -460,44 +404,12 @@ asks.
 
 ---
 
-## Gestures: removed 2026-08-29, and what the removal took with it
+## The approval gate
 
-`tools/gesture_pointer.py` drove the desktop pointer from a pinch, and `tools/win_input.py`
-was the `SendInput` wrapper underneath it. Both are deleted, with `tools/gesture_control.py`
-(the thumbs-up approval), the two harnesses and the live tester.
-
-**The security argument that section used to make is now vacuous, in the good way.** The
-pointer made four guarantees, and the first — *it cannot type* — was the one that mattered,
-because typing is how a pointer would answer the `input()` prompt that approves a shell
-command. On the Pi that guarantee was kernel-enforced: `evdev.UInput` declared no keyboard
-capability, so no bug in that file could type a `y`. Windows has no user-mode equivalent;
-`SendInput` is one call taking mouse *or* keyboard structures, so `win_input.py` declared only
-`MOUSEINPUT` and never `KEYBDINPUT`. That was the smallest surface the guarantee reduced to,
-and it was still a downgrade: **on the Pi a bug could not type; on Windows an edit could.**
-
-That downgrade is now moot, and it is worth being precise about why. Nothing was hardened.
-There is simply no code left in this repo that can move a pointer or synthesise a keystroke,
-so there is no surface to reason about. `pyautogui` and `pynput` are still refused for the
-same reason they always were, should anyone reach for them.
-
-The approval gate is **voice or a click**, and on the blocking terminal paths
-(`main.py --text`) a typed `y` via `orchestrator.classify_yes.approve_at_keyboard`. See
-`engine/turn.py:_spoken_gate_answer`, whose docstring records what left and why.
-
-```powershell
-python toolserify_gate_state.py       # 25 checks; section 6 proves the imports are gone
-```
-
-Section 6 of that harness parses every file in the repo with `ast` and fails if anything still
-imports the deleted modules. **It is `ast` and not a grep on purpose** — the prose in
-`engine/turn.py` and `agents/os_agent.py` still discusses the camera at length, correctly, and
-a textual check would read those paragraphs and go red.
-
-The measurements stay: `media/data/2026-08-22-gesture-approval-latency.csv`,
-`media/data/2026-08-22-gesture-approval-breakdown.csv` and
-`media/charts/gesture-approval-latency.svg`. A feature that was built, measured and then
-removed is exactly the one worth having measured — the CSVs are what make this an argument
-rather than an opinion.
+Approval is **voice or a click**, and on the terminal path (`main.py --text`) a typed `y`.
+Nothing in this repo can move the pointer or type a key, so nothing here can approve on LB's
+behalf; do not add `pyautogui` or `pynput`. The camera gestures were removed on 2026-08-29, and
+`tools/verify_gate_state.py` fails if anything imports them again.
 
 ---
 
@@ -505,8 +417,7 @@ rather than an opinion.
 
 `tools/screen_capture.py` takes one frame, downscales it, and sends it to Gemini.
 
-The backend is PowerShell's `System.Drawing` capture and needs nothing installed. `grim`,
-`scrot`, ImageMagick and `gnome-screenshot` were deleted with the rest of the Linux code.
+The backend is PowerShell's `System.Drawing` capture and needs nothing installed.
 
 > **Windows Defender blocks the obvious version of this script**, and not for the reason the
 > internet gives. The received wisdom is that an inline `powershell -Command` is blocked where
@@ -539,13 +450,14 @@ All bind to `127.0.0.1`. Nothing listens on an external interface.
 
 ---
 
-## Verifying: 27 harnesses, no key, no hardware
+## Verifying: 45 harnesses, no key, no hardware
 
 ```powershell
 Get-ChildItem tools\verify_*.py | ForEach-Object { python $_.FullName }
+Get-ChildItem tools\verify-*.mjs | ForEach-Object { node $_.FullName }
 ```
 
-~12,300 checks. **Every one runs without an API key**, because for most of the project's life
+About 13,400 checks. **Every one runs without an API key**, because for most of the project's life
 the box they were written on had none. Several take `--probe`, which deliberately breaks the
 thing being tested and confirms the harness goes red — a check that cannot fail is not a check.
 
@@ -598,8 +510,6 @@ after a sweep. **L22.**
 
 ## Still open
 
-- [ ] **Nothing has run end to end** at the time of writing — `main.py` stops at the key check.
-- [ ] **Re-fit `[wake].threshold`.** Still the Pi's 0.76 against scores of 0.17–0.28.
 - [ ] **No restart-on-failure.** See [What autostart does NOT do](#what-autostart-does-not-do).
 - [ ] **14 of the 41 applications he can open carry no readable target** (38 of the 70
       raw shortcuts, before exclusions), so the "is it installed" check is

@@ -95,8 +95,7 @@ question will find a closer neighbour than it does today. So:
     whatever is on disk now. Run it after adding documents.
 
 If they ever stop separating, the honest answer is to raise the bar or switch this off — not to
-nudge the constant until the harness goes quiet. That is what the `[wake].threshold` block in
-`config/oddball.toml` had to learn the hard way.
+nudge the constant until the harness goes quiet.
 
 ## What it deliberately does NOT do
 

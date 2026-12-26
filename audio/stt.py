@@ -14,7 +14,7 @@ as an argument, so tools/verify_stt.py drives the wiring with a stub and no 75MB
 **The decode arguments below are load-bearing, not defaults copied from a README.** Measured on
 the Pi against nine synthesised commands (2026-08-12): with faster-whisper's own defaults,
 `tiny.en` misheard "What day is it today?" as "What they use it today." Turning off timestamps
-and previous-text conditioning fixed that *and* made it faster. See docs/STT.md.
+and previous-text conditioning fixed that *and* made it faster.
 """
 
 from __future__ import annotations

@@ -133,7 +133,7 @@ REQUIRED_SUBJECTS = {
     "control": 15, "communications": 15, "microelectronics": 12,
 }
 
-# The rest of the BSEE scope, delivered by training/ee_encyclopedia.ipynb. Declared here so
+# The rest of the BSEE scope, for subjects not written yet. Declared here so
 # the target is visible and the gate is armed: a subject that arrives MUST meet its floor, but
 # one that has not arrived yet is reported as pending rather than failed. Move each into
 # REQUIRED_SUBJECTS as it lands, and this file stops treating its absence as acceptable.
@@ -149,8 +149,7 @@ for subject, floor in REQUIRED_SUBJECTS.items():
 for subject, floor in INCOMING_SUBJECTS.items():
     n = counts.get(subject, 0)
     if n == 0:
-        print(f"   ....  {subject}: not delivered yet (target {floor}) — "
-              f"run training/ee_encyclopedia.ipynb")
+        print(f"   ....  {subject}: not delivered yet (target {floor})")
         continue
     check(n >= floor, f"{subject}: arrived, so it must meet its floor of {floor}", f"has {n}")
 

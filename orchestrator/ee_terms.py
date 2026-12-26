@@ -50,9 +50,9 @@ is enforced elsewhere, by `tools/verify_define.py`.
 ## Provenance
 
 The `circuits` rows were written by hand. The rest were drafted by a notebook, since deleted
-(git history: `training/ee_encyclopedia.ipynb`), which made each entry by **compressing a fetched source passage** rather than recalling from model weights, adjudicates
-it against a second model from a different family, and mines what `tiny.en` actually hears for
-each term. Its output is a review queue; `media/data/*-ee-provenance.csv` records the source
+(git history: `training/ee_encyclopedia.ipynb`), which made each entry by **compressing a
+fetched source passage** rather than recalling from model weights, and had a second model from
+a different family check it. `media/data/*-ee-provenance.csv` records the source
 of every entry that ships.
 """
 

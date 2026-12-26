@@ -1,7 +1,7 @@
 # Mr Odd Ball — EE Copilot
 
-A specialised Electrical Engineering copilot for **LB**. He listens for his name, answers out
-loud, and floats on the desktop as an animated face. A Gemini router reads each question and
+A specialised Electrical Engineering copilot for **LB**. You press a button to talk to him; he answers out
+loud and floats on the desktop as an animated face. A Gemini router reads each question and
 hands it to the one agent that should answer it.
 
 **Runs on Windows 11** — LB's workstation (Ryzen 7 5700X, 32 GB, RX 6600). Windows-only by
@@ -13,45 +13,32 @@ allows everything.
 > and animated face were merged in. It is kept so the original is always recoverable.
 > Work happens on the `oddball-integration` branch.
 
-## Status — 2026-09-06
+## Status — 2026-12-26
 
 **He runs.** Press to talk, capture, transcription, routing across eleven destinations, voice, and
 the floating face all work end to end on Windows 11. Two processes: `main.py --voice` and
 `hud/float.py`, started together by `config/start_oddball.bat`.
 
-**Verification:** 44 harnesses under `tools/verify_*.py`, plus two in Node. `verify_wake` is
-the one red, and it is measuring a model nothing loads any more — see below.
+**Verification:** 43 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
+checks, all passing.
 
 **What works well.** The free tier answers most short questions with no API call at all. The
 quiz marks locally on your own uploaded papers. Notes, the vault, Canvas deadlines, KiCad
 parsing, screen reading and the PowerShell gate are all in daily use.
 
-**The wake word was the weak link for six weeks, and on 2026-09-23 it was taken out.** You now
-press a microphone button in the chat panel to talk to him. `python main.py --voice --wake-word`
-puts the old spoken trigger back; nothing else changed.
+**You press the microphone button to talk.** There is no wake word: it was switched off on
+2026-09-23 and its code was removed on 2026-12-26.
 
 ![wake word versus button](media/charts/2026-09-23-wake-vs-button.svg)
 
-Every wake-word configuration this project ever shipped answers **under 53%** of LB's 53
-recorded real calls — 22/53 at the threshold that ran longest, 25/53 at the one in the config
-today. **24 of the 53 score at or below 0.0342**, which is the loudest thing in the fixture set
-that is *not* a call, so no threshold reaches them without also firing on noise. Retraining the
-model on LB's own room (2026-09-09) separated the classes beautifully and did not move that
-number: it made the threshold safe, not the microphone better. Data in
-[`media/data/2026-09-23-wake-vs-button.csv`](media/data/2026-09-23-wake-vs-button.csv).
+No wake-word setting this project shipped answered more than 25 of 53 recorded real calls (47%),
+and retraining the model on LB's own room did not change that. The button answers all of them.
+The cost is hands-free use from across the room. Data:
+[`2026-09-23-wake-vs-button.csv`](media/data/2026-09-23-wake-vs-button.csv); reasoning: D57 and
+D59 in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
-**What this costs, and it is not nothing: hands-free use.** A wake word can be called from
-across the room with solder in both hands; a button cannot be pressed from there at all. The
-trade was made because the calls being missed were from two feet away. `verify_wake` is still in
-the tree and still red on the same clips — it measures a model nothing loads, and it is kept
-because `--wake-word` is the way back and a future retrain has to be measurable against the same
-fixtures.
-
-**Also open:** the offline scoring environment (episode ledger → replay gym → bandit over the
-knobs that already exist) is designed but not built; it is written up in `tasks/todo.md`. The
-item that used to sit beside it — *false wakes still spend persona API calls on room audio* —
-was closed by the button rather than solved: nothing can open the microphone now except a press,
-so there is no false wake left to spend anything.
+**Open work** is in [`tasks/todo.md`](tasks/todo.md). Finished stages are in
+[`tasks/archive.md`](tasks/archive.md).
 
 ## Things to know up front
 
@@ -187,32 +174,13 @@ rather than take it on trust.
 
 ## Hearing you, and not hearing himself
 
-Three separate things stop him acting on sound that was not a question, and they sit at
+Two separate things stop him acting on sound that was not a question, and they sit at
 different layers because they catch different failures.
 
 | Layer | What it stops | Where |
 |---|---|---|
 | **Mic gate** | his own voice out of the speaker — mute while speaking, plus a 0.35s tail | `audio/gate.py` |
-| **Wake tail** | the last syllable of *your* wake word, arriving after the detector fired. Off since 2026-09-23 — there is no spoken trigger left to echo | `audio/listen.py` |
 | **Credibility** | a transcript `base.en` invented out of near-silence | `orchestrator/credible.py` |
-
-**The wake tail is the subtle one.** openWakeWord fires when its rolling window is convinced,
-which is *before* you have finished saying "…Odd Ball" — so the recorder opened into your own
-last syllable and treated it as the start of a question. Measured over eight days: **29 of the
-55 captures that followed a wake held 0.32s or less of voiced audio**, transcribing to `ball.`,
-`Bobo.`, `elbow.`, `Mr. Albo.` One of those cost 134 seconds of a frozen face.
-
-It is fixed by **delaying the trigger, not by muting the microphone.** Frames in the first
-0.25s are still recorded and still counted; they simply may not *begin* an utterance. Because
-the pre-roll is longer than that window, a real one-breath question — "Hey Mr Odd Ball, what
-time is it?" — comes back byte-identical to a capture with no window at all. A wake tail,
-followed by silence rather than speech, never triggers, and the capture correctly returns
-silent: you get "What's up LB?" and a second chance. `wake_tail_s = 0.0` switches it off.
-
-**It is switched off as of 2026-09-23**, because the thing it corrects for stopped happening: a
-turn now begins with a mouse click, so the first capture opens into silence rather than into your
-own last syllable. The mechanism is intact and `tools/verify_wake_tail.py` still proves it at the
-value it was tuned to — `--wake-word` puts the trigger and this window back together.
 
 ## Looking at the screen
 
@@ -225,11 +193,7 @@ He is describing **one still frame**. He cannot watch the screen, cannot see wha
 cannot click, type or scroll — the prompt says so, because a model shown a screenshot will
 otherwise happily offer to press the button in it.
 
-The backend is PowerShell's `System.Drawing` capture, and it needs nothing installed. The
-`gnome-screenshot` are tried as X11 fallbacks, and Windows works too so the harness can run on
-the authoring box. With none of them installed he says he cannot see the screen instead of
-failing in a way that looks like a bug. `python tools/verify_screen.py --backends` says which
-one this machine would use.
+The backend is PowerShell's `System.Drawing` capture, and it needs nothing installed.
 
 ## Reading your KiCad files
 
@@ -303,28 +267,9 @@ deliberately not a note verb — it means *recall* as often as it means *record*
 ## Memory
 
 `tools/memory_manager.py` logs the last 40 messages to `conversation_memory.json` on the local
-disk and injects them into every agent prompt as `{chat_history}`. It also watches a **15-day
-clock**: once the log FILE has gone that long without being backed up, every answer carries a
-reminder to copy it somewhere else.
-
-> **It measures the file, not the conversation in it — and that is a fix, not a detail.** Until
-> 2026-09-04 the clock compared today against the oldest message in the log. But the log is a
-> rolling window of 40 turns, so on any day you actually use him that message is hours old. The
-> check was asking *"was the 40th-most-recent thing he said more than a fortnight ago"*, and on a
-> system in use the answer is always no. Measured the day it was fixed: the file was 15 days old
-> to the day and the rolling window put it at 1. **It had never fired once.**
->
-> Creation time, not modification time — the file is rewritten on every single turn, so a clock
-> built on mtime could never fire either.
->
-> **Then the reminder itself was removed, on 2026-09-08.** A correct reminder fires on every turn
-> from the moment it comes true, which is why it needed an off switch; an off switch needs
-> explaining on the card; and a card with a chore attached is one you learn to ignore. All of that
-> existed only because nothing in the system could watch you copy a file to a drive. The vault is
-> not somewhere else — it is a directory the process can write and then confirm it wrote — so the
-> turn now archives the log into `vault/.memory/` and restarts the clock on the strength of its
-> own copy. The clock is restarted only once the bytes are on disk, so a failed archive stays due
-> and the next turn tries again.
+disk and injects them into every agent prompt as `{chat_history}`. Every 15 days it copies that
+log into `vault/.memory/` by itself. The clock uses the file's creation time, and restarts only
+once the copy is on disk, so a failed archive is tried again on the next turn.
 
 That same function carries three more things in front of the conversation log, and because every
 agent already calls it, every agent gets them. `tools/self_context.py` composes the block.
@@ -362,8 +307,7 @@ the first thing to suspect. To withdraw one, delete its entry from the file.
 > authority than anything else in it. Re-transcribing the saved capture at three model sizes
 > settled it: `base.en` heard *"Don't"*, `small.en` heard *"go"*, and word-level confidence put
 > that first word at **p=0.145** against 0.894–0.999 for every word after it. There was no
-> "don't" — it was 220 ms of the wake phrase's own tail, the same thing `wake_tail_s` exists to
-> ignore. Two weaker models agreed with each other because they were wrong for the same reason,
+> "don't" — it was 220 ms of the tail of the wake phrase he still used then. Two weaker models agreed with each other because they were wrong for the same reason,
 > which is why their agreement was worth nothing.
 >
 > The captures are kept precisely so this is checkable. Until a confirmation step exists, read
@@ -410,23 +354,16 @@ write, and safe to edit by hand.
 
 ## Knowing what he is
 
-`tools/system_state.py` puts his disk space, which ports are listening (8765 for the face and its
-WebSocket, 8767 for uploads), which capabilities are actually installed, and — where the platform
-provides them — CPU temperature, load average, free memory and uptime into every prompt. So "how
-hot are you" is answered without a tool call.
+`tools/system_state.py` puts his free disk space, which ports are up (8765 for the face and its
+WebSocket, 8767 for uploads) and which capabilities are actually installed into every prompt.
+CPU temperature, load and memory are not included: Windows has no cheap way to read them, and he
+says he cannot see a sensor rather than guessing.
 
-**On Windows most of those sensors are not there, and he says so rather than guessing.** The
-readings come from `/proc` and `/sys`, which is a Linux interface; on this machine they return nothing
-and the block renders *"CPU temperature: you cannot read it on this machine."* That is the design,
-not a gap — an assistant that confidently reports a temperature it never read is worse than one
-that admits it cannot see the sensor. Disk, ports and capabilities work everywhere.
-
-Every reading is a small file read cached for 15 seconds plus two loopback connects — no model,
-no subprocess, and `psutil` is deliberately not a dependency. The capability list is derived from
-which modules exist on disk, so deleting a tool removes the claim.
+Readings are cached for 15 seconds, with no model and no subprocess. The capability list comes
+from which modules exist on disk, so deleting a tool removes the claim.
 
 ```bash
-python tools/system_state.py            # temperature, load, memory, ports, capabilities
+python tools/system_state.py            # disk, ports, capabilities
 python tools/self_context.py "open firefox"   # the whole block, as one agent prompt sees it
 ```
 
@@ -438,14 +375,12 @@ state and leaves your rules in place.
 ```powershell
 python -m venv venv
 venv\Scripts\pip install -r requirements.txt
+venv\Scripts\pip install --no-deps "openwakeword>=0.6.0"   # its speech detector; no wake word
 python main.py --text                         # typing. No audio hardware, no HUD.
 python main.py                                # voice: press the mic button to talk to him
 ```
 
-**Python 3.12 or 3.13.** The one version constraint this project ever had was `mediapipe`,
-which publishes no working 3.13 wheel — and mediapipe left with the gesture system on
-2026-08-29. Nothing else in `requirements.txt` cares. The box in `docs/DEPLOY.md` is still
-3.12.10 because that is what is installed, not because anything needs it.
+**Python 3.12 or 3.13.** This box runs 3.12.10.
 
 The Gemini key goes in `.env`, which is gitignored and must stay that way. Paste it without
 letting it reach your shell history, which PSReadLine keeps in plain text forever:
@@ -471,7 +406,8 @@ powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 status
 That puts a shortcut in `shell:startup` pointing at `config/start_oddball.vbs`, which runs
 `config/start_oddball.bat` with no console window. `remove` takes it back out.
 
-**To check everything still works** — 29 harnesses, 12,451 checks, no API key required:
+**To check everything still works** — 43 Python harnesses, no API key required (the two in Node are
+`tools/verify-*.mjs`):
 
 ```powershell
 Get-ChildItem tools\verify_*.py | ForEach-Object { python $_.FullName }

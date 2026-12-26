@@ -3651,3 +3651,27 @@ the full sweep is what caught it rather than the reasoning that preceded it.
 
 None of this has met a real 503. Every check drives a stub. The measurement is `error
 ServerError` in `data/oddball.log`, and 15-in-184 is the number to beat next week.
+
+## D59 — The wake word is deleted, not just switched off
+
+**2026-12-26.** LB: *"i dont use the gesutures or voice command wake up i perfer the microphone
+button."*
+
+D57 kept `--wake-word` as a way back. It is gone, with `audio/wake.py`, the detector, the two
+trained models, the training notebooks and five harnesses and scripts. `audio/mic.py` holds what
+was still needed: opening the microphone. `[wake]` in the config is now `[mic]`.
+
+**Why delete it.** Every start, harness and config section carried code for a trigger nobody used,
+and no setting ever answered more than half of LB's real calls (D57).
+
+**What is kept.** openWakeWord stays installed, only for the Silero speech detector it ships with.
+The charts, data and plot scripts behind D56 and D57 stay in `media/`. Everything deleted is in git
+history at `66cb037`.
+
+**The threshold, in short.** It was set, raised and reverted six weeks running, ending at 0.20 on a
+model retrained on LB's room. Retraining removed the false wakes and did not make him hear LB.
+
+**Reading older entries.** Entries above name files that no longer exist, such as `STATE.md`,
+`PLAN.md`, `SPEECH.md`, `STT.md`, `PI.md`, `RIG-NOTES.md`, `config/oddball.service` and
+`orchestrator/classify.py`. They belonged to the Pi or the standalone assistant and are left as
+written. History removed from code comments is in [COMMENT_HISTORY.md](COMMENT_HISTORY.md).

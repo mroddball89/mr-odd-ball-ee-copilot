@@ -10,7 +10,8 @@ over. Fixed-length recording is the naive answer and it is wrong in both directi
 truncates the question, too long makes every turn feel slow, because the whole latency budget
 is spent waiting for a timer that expired after you had already finished.
 
-`UtteranceRecorder` is fed 1280-sample frames and uses voice activity detection to end the recording when you stop talking.
+`UtteranceRecorder` is fed 1280-sample frames and uses voice activity detection to end the
+recording when you stop talking.
 
 The VAD is **openWakeWord's own** — `openwakeword.vad.VAD`, a Silero wrapper, whose
 `silero_vad.onnx` is already on disk because openWakeWord downloads it alongside the feature
