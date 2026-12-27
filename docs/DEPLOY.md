@@ -58,7 +58,11 @@ $k = Read-Host 'paste the key' -AsSecureString
 
 `engine/models.py` validates it at import and exits with this recipe if it is missing or
 malformed. Every harness runs **without** a key, deliberately — see
-[Verifying](#verifying-45-harnesses-no-key-no-hardware).
+[Verifying](#verifying-49-harnesses-no-key-no-hardware).
+
+**Claude needs no key here.** He uses the Claude Code sign-in on this PC. Without one, set
+`ANTHROPIC_API_KEY` in `.env`, or Gemini answers alone. The Gemini key is still needed: it is the
+backup.
 
 ### 3. The model files
 
@@ -416,7 +420,8 @@ behalf; do not add `pyautogui` or `pynput`. The camera gestures were removed on 
 
 ## Looking at the screen
 
-`tools/screen_capture.py` takes one frame, downscales it, and sends it to Gemini.
+`tools/screen_capture.py` takes one frame, downscales it, and sends it to Claude, or to
+Gemini when Claude is not available. The approval card names which.
 
 The backend is PowerShell's `System.Drawing` capture and needs nothing installed.
 
@@ -451,7 +456,7 @@ All bind to `127.0.0.1`. Nothing listens on an external interface.
 
 ---
 
-## Verifying: 48 harnesses, no key, no hardware
+## Verifying: 49 harnesses, no key, no hardware
 
 ```powershell
 Get-ChildItem tools\verify_*.py | ForEach-Object { python $_.FullName }

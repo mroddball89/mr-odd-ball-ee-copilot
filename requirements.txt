@@ -7,6 +7,8 @@ langchain-openai>=1.5                # ChatOpenAI, pointed at OpenRouter for the
                                      # (engine/models.build_persona_llm). NOT for OpenAI: it is
                                      # the client that speaks the OpenAI wire format, and
                                      # OpenRouter serves that format.
+claude-agent-sdk>=0.2.205            # Claude as the main model (engine/claude_brain.py).
+                                     # Bundles Claude Code, so the download is ~160 MB.
 pydantic>=2.13                       # RouteDecision — the router's structured output
 python-dotenv>=1.2                   # GOOGLE_API_KEY out of .env, never out of source
 

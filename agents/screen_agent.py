@@ -46,6 +46,7 @@ import logging
 from langchain_core.messages import HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
 
+from engine import claude_brain
 from engine.llm_text import extract_text_content
 from engine.models import CLOUD_TIMEOUT_S, LLM_MAX_RETRIES, VISION_MODEL
 from engine.response import Card, CardKind, Pending, Response
@@ -123,8 +124,12 @@ def propose_screen_look(query: str) -> Response:
                                     "screen.")],
                         raw="Screen capture is disabled by ODDBALL_SCREEN=0.")
 
-    pending = Pending(kind="screen", tool_args={"question": query}, spoken=_QUESTION,
-                      shown="capture the whole screen, downscale it, and send it to Gemini",
+    # Fixed now and carried to the resumed turn: the picture goes where the card says, and
+    # nowhere else.
+    destination = "Claude" if claude_brain.available() else "Gemini"
+    pending = Pending(kind="screen", tool_args={"question": query, "send_to": destination},
+                      spoken=_QUESTION,
+                      shown=f"capture the whole screen, downscale it, and send it to {destination}",
                       tool="capture_screen")
 
     if not screen_capture.confirm_wanted():
@@ -136,24 +141,30 @@ def propose_screen_look(query: str) -> Response:
         speech=_QUESTION,
         # The card is the whole point of the gate over voice: what is about to happen, in front
         # of LB, at the moment he is asked. It names the destination, because "take a
-        # screenshot" and "send a screenshot to Google" are different things to agree to.
+        # screenshot" and "send a screenshot to a company" are different things to agree to.
         cards=[Card(CardKind.MARKDOWN, "Wants to look at the screen",
                     f"Capture the whole screen with `{backend or 'no tool available'}`, "
                     f"downscale it to {int(screen_capture.SCALE * 100)}%, and **send it to "
-                    f"Gemini** to be described.\n\n"
+                    f"{destination}** to be described.\n\n"
                     f"The frame is kept at `{screen_capture.FRAME_DIR}` so you can see exactly "
                     f"what was sent.{('  \n\n**' + why_not + '**') if why_not else ''}")],
         route="screen", pending=pending,
         raw=f"Proposed screen capture via {backend or 'no available backend'}.")
 
 
-def _ask_vision(question: str, shot: Capture) -> str:
-    """Send the frame and the question to the vision model. Returns his raw reply."""
+def _ask_vision(question: str, shot: Capture, send_to: str = "Gemini") -> str:
+    """Send the frame and the question to `send_to`, the service LB approved. Returns the reply.
+
+    No fallback to the other service on purpose: he did not agree to that one.
+    """
     from tools.memory_manager import format_memory_for_llm
 
-    llm = ChatGoogleGenerativeAI(model=VISION_MODEL, temperature=0.2,
-                                 max_retries=LLM_MAX_RETRIES,
-                                 timeout=CLOUD_TIMEOUT_S)
+    if send_to == "Claude":
+        llm = claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S)
+    else:
+        llm = ChatGoogleGenerativeAI(model=VISION_MODEL, temperature=0.2,
+                                     max_retries=LLM_MAX_RETRIES,
+                                     timeout=CLOUD_TIMEOUT_S)
     prompt = SCREEN_PROMPT.format(chat_history=format_memory_for_llm(), question=question)
 
     encoded = base64.b64encode(shot.data).decode("ascii")
@@ -190,7 +201,7 @@ def resume_screen_look(pending: Pending) -> Response:
             route="screen", raw=f"Screen capture failed ({shot.kind}): {shot.detail}")
 
     try:
-        answer = _ask_vision(question, shot)
+        answer = _ask_vision(question, shot, str(pending.tool_args.get("send_to") or "Gemini"))
     except Exception as exc:                                              # noqa: BLE001
         LOG.exception("the vision model failed")
         # Re-raised so `Engine.ask` handles it exactly like any other model failure — quota

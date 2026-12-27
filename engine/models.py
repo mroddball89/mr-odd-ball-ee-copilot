@@ -92,6 +92,9 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = REPO_ROOT / ".env"
 load_dotenv(ENV_FILE)
 
+# Below load_dotenv because it reads its settings from the environment when imported.
+from engine import claude_brain                                          # noqa: E402
+
 # GEMINI_API_KEY is accepted as an alias, and that is not politeness — it is what the
 # standalone assistant's `brains/gemini.py` read, so a Pi that has been running Tier 3 already
 # has a `.env` using that name. Without this, deploying the merged copilot onto that Pi fails
@@ -410,27 +413,31 @@ class _FallbackLLM:
     Everything else delegates to the primary, so this is a drop-in wherever a chat model was.
     """
 
-    def __init__(self, primary, make_fallback, label: str = "") -> None:
+    def __init__(self, primary, make_fallback, label: str = "", name: str = "",
+                 should_fall_back=_is_transient_server_error) -> None:
         # Assigned first: `__getattr__` below reads `_primary`, and an instance that is asked
         # for an attribute before this line would recurse into it forever.
         self._primary = primary
         self._make_fallback = make_fallback
         self._label = label
+        self._name = name or AGENT_MODEL
+        self._should_fall_back = should_fall_back
 
     def bind_tools(self, tools, **kwargs):
         """Bind to both sides, so a fallback can answer a tool-calling first pass too."""
         return _FallbackLLM(self._primary.bind_tools(tools, **kwargs),
                             lambda: self._make_fallback().bind_tools(tools, **kwargs),
-                            self._label)
+                            self._label, self._name, self._should_fall_back)
 
     def invoke(self, *args, **kwargs):
         try:
             return self._primary.invoke(*args, **kwargs)
         except Exception as exc:                                       # noqa: BLE001
-            if not _is_transient_server_error(exc):
+            if not self._should_fall_back(exc):
                 raise
             LOG.warning("agent model %s returned %s — answering on %s instead",
-                        AGENT_MODEL, type(exc).__name__, self._label or AGENT_FALLBACK_MODEL)
+                        self._name, f"{type(exc).__name__}: {str(exc)[:200]}",
+                        self._label or AGENT_FALLBACK_MODEL)
             # NOT wrapped in its own try. A fallback that also fails must raise its own
             # exception to `Engine.ask`, which is where the quota latch and `_failure_line`
             # live — swallowing it here would cost the turn its error message.
@@ -451,7 +458,20 @@ def build_agent_llm(temperature: float = 0.1):
 
     Returns the plain model when no fallback is configured, so a box with
     `ODDBALL_AGENT_FALLBACK_MODEL=""` behaves exactly as it did before 2026-10-01.
+
+    Claude answers when it is available (`engine/claude_brain.py`), with all of the above behind
+    it. Any failure of Claude's falls back, not only a busy server: its tools never run, so no
+    failure can leave something half done.
     """
+    if claude_brain.available():
+        return _FallbackLLM(claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S),
+                            lambda: _build_gemini_agent_llm(temperature), AGENT_MODEL,
+                            claude_brain.CLAUDE_MODEL, lambda _exc: True)
+    return _build_gemini_agent_llm(temperature)
+
+
+def _build_gemini_agent_llm(temperature: float):
+    """`build_agent_llm` without Claude: Gemini, then the Gemini fallback."""
     from langchain_google_genai import ChatGoogleGenerativeAI          # noqa: PLC0415
 
     def _google(name: str):
@@ -487,15 +507,17 @@ def build_agent_llm(temperature: float = 0.1):
 
 
 def persona_provider() -> str:
-    """"local", "openrouter" or "google" — which service answers as Mr Odd Ball.
+    """"claude", "local", "openrouter" or "google" — which service answers as Mr Odd Ball.
 
-    `local` wins when `ODDBALL_LOCAL_BASE_URL` is set, because a machine that can answer for
+    `claude` whenever it is available. Of the others, `local` wins when `ODDBALL_LOCAL_BASE_URL` is set, because a machine that can answer for
     free should not be spending a quota. The remaining two are decided by whether
     `OPENROUTER_API_KEY` is set and whether `PERSONA_MODEL` looks like an OpenRouter slug
     (`vendor/model`), because those are the two things that have to agree. Setting
     `ODDBALL_PERSONA_MODEL` to a Gemini name with an OpenRouter key present is a perfectly
     reasonable thing to want, and it should not be overridden.
     """
+    if claude_brain.available():
+        return "claude"
     if LOCAL_BASE_URL:
         return "local"
     if OPENROUTER_API_KEY and "/" in PERSONA_MODEL:
@@ -542,6 +564,9 @@ def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False):
     in the log, and then he carries on as he did before this existed.
     """
     provider = "google" if force_fallback else persona_provider()
+
+    if provider == "claude":
+        return claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S)
 
     if provider == "local":
         from langchain_openai import ChatOpenAI                       # noqa: PLC0415

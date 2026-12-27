@@ -1,0 +1,14 @@
+{
+  "taken": "2026-12-27T08:35",
+  "claude": "claude-opus-5-6, low",
+  "gemini_agents": "gemini-3.5-flash",
+  "gemini_persona_backup": "gemini-3.5-flash-lite",
+  "python": "3.12.10",
+  "fallback_notes": [
+    "agent model gemini-3.5-flash returned ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} \u2014 answering on gemini-3.5-flash-lite instead",
+    "agent model gemini-3.5-flash returned ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} \u2014 answering on gemini-3.5-flash-lite instead",
+    "agent model gemini-3.5-flash returned ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} \u2014 answering on gemini-3.5-flash-lite instead",
+    "agent model gemini-3.5-flash returned ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} \u2014 answering on gemini-3.5-flash-lite instead",
+    "agent model gemini-3.5-flash returned ServerError: 503 UNAVAILABLE. {'error': {'code': 503, 'message': 'This model is currently experiencing high demand. Spikes in demand are usually temporary. Please try again later.', 'status': 'UNAVAILABLE'}} \u2014 answering on gemini-3.5-flash-lite instead"
+  ]
+}

@@ -3731,3 +3731,39 @@ could leave half a file.
 **Crashes.** `tools/keep_alive.py` runs each program, starts it again 5 seconds after a crash, and
 gives up after 3 crashes in 5 minutes. Task Scheduler was the other choice, and is harder to see and
 turn off. It does not notice a program that is running but stuck.
+
+## D62 — Claude answers, Gemini is the backup
+
+**2026-12-27.** LB asked for Claude as the engine behind the character, and has Claude Pro. The
+calls go through the Claude Agent SDK, which uses the Claude Code sign-in on this PC and counts
+against the plan, so there is no separate bill. The other choice, a pay-per-use API key, still
+works for anyone else who runs this repo; they may not use LB's plan.
+
+**Measured**, the same six questions through the real agents, both services at once:
+
+| | Claude Opus 5.6, low effort | Before (mainly Gemini) |
+|---|---|---|
+| Time to an answer | 2.2 to 4.0 s | 5.1 to 54.9 s |
+| Answered | 6 of 6 | 5 of 6 |
+
+![Claude and Gemini on the same questions](../media/charts/claude-vs-gemini.svg)
+
+One question each, on a day Gemini's main model kept returning 503 (busy), so this shows a bad day
+for Gemini and not its usual speed. Data: `media/data/2026-12-27-claude-vs-gemini.csv`. Method:
+`media/scripts/measure_claude_vs_gemini.py`.
+
+Long written answers take longer. A datasheet-route question, asked twice of the real program, took
+8.5 and 10.5 seconds in total.
+
+**Claude cannot run anything.** The SDK is built to run tools by itself, and that would skip the
+"shall I?" in front of every PowerShell command. So the tools he is given are stand-ins that do
+nothing, and Claude Code's own tools are off. The request comes back to the agent, which asks LB as
+before. `tools/verify_claude_brain.py` checks this.
+
+**When Claude fails**, Gemini answers that one call. It is always safe, because nothing has run. At
+the plan's limit he leaves Claude alone until it resets, and never carries on into paid extra usage.
+The screenshot is the exception: LB approves sending it to a named company, so it goes there or
+nowhere.
+
+**The cost** is about 210 MB of memory for two Claude sessions kept ready, which saves over a second
+per answer.

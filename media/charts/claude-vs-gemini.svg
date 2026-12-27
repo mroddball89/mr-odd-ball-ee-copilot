@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 526" font-family="Segoe UI, sans-serif" font-size="14" fill="#1B2430">
+<rect width="900" height="526" fill="#fff"/>
+<text x="24" y="34" font-size="20" font-weight="600">Time to an answer: Claude and the models before, same questions</text>
+<rect x="24" y="54" width="12" height="12" rx="2" fill="#C15F3C"/><text x="42" y="65">Claude Opus 5.6</text>
+<rect x="194" y="54" width="12" height="12" rx="2" fill="#4C7FE0"/><text x="212" y="65">Before (mainly Gemini)</text>
+<path d="M190.0 92V436" stroke="#DCE3EC"/><text x="190.0" y="456" text-anchor="middle" fill="#5C6B7F">0</text>
+<path d="M286.66666666666663 92V436" stroke="#DCE3EC"/><text x="286.66666666666663" y="456" text-anchor="middle" fill="#5C6B7F">10</text>
+<path d="M383.3333333333333 92V436" stroke="#DCE3EC"/><text x="383.3333333333333" y="456" text-anchor="middle" fill="#5C6B7F">20</text>
+<path d="M480.0 92V436" stroke="#DCE3EC"/><text x="480.0" y="456" text-anchor="middle" fill="#5C6B7F">30</text>
+<path d="M576.6666666666666 92V436" stroke="#DCE3EC"/><text x="576.6666666666666" y="456" text-anchor="middle" fill="#5C6B7F">40</text>
+<path d="M673.3333333333333 92V436" stroke="#DCE3EC"/><text x="673.3333333333333" y="456" text-anchor="middle" fill="#5C6B7F">50</text>
+<path d="M770.0 92V436" stroke="#DCE3EC"/><text x="770.0" y="456" text-anchor="middle" fill="#5C6B7F">60</text>
+<text x="480.0" y="478" text-anchor="middle" fill="#5C6B7F">seconds (shorter is better)</text>
+<text x="178" y="125" text-anchor="end">Tell a joke</text>
+<rect x="190" y="100" width="37.8" height="19" rx="3" fill="#C15F3C"/><text x="233.8" y="114">3.9 s</text>
+<rect x="190" y="121" width="217.8" height="19" rx="3" fill="#4C7FE0"/><text x="413.8" y="135">22.5 s</text>
+<text x="178" y="181" text-anchor="end">Op-amp speed limit</text>
+<rect x="190" y="156" width="21.0" height="19" rx="3" fill="#C15F3C"/><text x="217.0" y="170">2.2 s</text>
+<rect x="190" y="177" width="58.9" height="19" rx="3" fill="#4C7FE0"/><text x="254.9" y="191">6.1 s</text>
+<text x="178" y="237" text-anchor="end">Why a base resistor</text>
+<rect x="190" y="212" width="23.9" height="19" rx="3" fill="#C15F3C"/><text x="219.9" y="226">2.5 s</text>
+<rect x="190" y="233" width="48.9" height="19" rx="3" fill="#4C7FE0"/><text x="244.9" y="247">5.1 s</text>
+<text x="178" y="293" text-anchor="end">RC filter cutoff</text>
+<rect x="190" y="268" width="37.1" height="19" rx="3" fill="#C15F3C"/><text x="233.1" y="282">3.8 s</text>
+<rect x="190" y="289" width="443.6" height="19" rx="3" fill="#4C7FE0"/><text x="639.6" y="303">45.9 s, failed</text>
+<text x="178" y="349" text-anchor="end">PCB trace width</text>
+<rect x="190" y="324" width="37.9" height="19" rx="3" fill="#C15F3C"/><text x="233.9" y="338">3.9 s</text>
+<rect x="190" y="345" width="530.3" height="19" rx="3" fill="#4C7FE0"/><text x="726.3" y="359">54.9 s</text>
+<text x="178" y="405" text-anchor="end">Free disk space</text>
+<rect x="190" y="380" width="39.0" height="19" rx="3" fill="#C15F3C"/><text x="235.0" y="394">4.0 s</text>
+<rect x="190" y="401" width="234.7" height="19" rx="3" fill="#4C7FE0"/><text x="430.7" y="415">24.3 s</text>
+<text x="24" y="508" font-size="12" fill="#5C6B7F">Taken 2026-12-27, one run each, both at once. Gemini was overloaded (503 errors) at the time. Includes his tools, not his voice.</text></svg>

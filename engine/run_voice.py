@@ -49,7 +49,7 @@ from audio.listen import UtteranceRecorder, build_vad          # noqa: E402
 from audio.say import PiperSynth, Speaker                      # noqa: E402
 from audio.stt import Transcriber                              # noqa: E402
 from audio.stt import build_model as build_whisper             # noqa: E402
-from engine import models                                      # noqa: E402
+from engine import claude_brain, models                        # noqa: E402
 from engine.conversation import Conversation                   # noqa: E402
 from engine.core import Engine                                 # noqa: E402
 from engine.turn import Turn                                   # noqa: E402
@@ -186,6 +186,8 @@ def _build_engine(quiz_cfg: dict) -> Engine:
         router_name = models.ROUTER_MODEL
     LOG.info("engine up: router=%s agents=%s persona=%s",
              router_name, models.AGENT_MODEL, models.PERSONA_MODEL)
+    LOG.info("brain: %s", f"{claude_brain.CLAUDE_MODEL}, with the models above as backup"
+             if claude_brain.available() else "the models above (Claude is off or not signed in)")
     return engine
 
 

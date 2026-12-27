@@ -1,8 +1,9 @@
 # Mr Odd Ball — EE Copilot
 
 A specialised Electrical Engineering copilot for **LB**. You press a button to talk to him; he answers out
-loud and floats on the desktop as an animated face. A Gemini router reads each question and
-hands it to the one agent that should answer it.
+loud and floats on the desktop as an animated face. A small router reads each question and
+hands it to the one agent that should answer it. Claude does the answering, with Gemini as the
+backup.
 
 **Runs on Windows 11** — LB's workstation (Ryzen 7 5700X, 32 GB, RX 6600). Windows-only by
 design, not by default: `tools/os_controller.py` and `tools/app_catalogue.py` raise on
@@ -12,13 +13,13 @@ allows everything.
 > The `v0-terminal` tag is the engine as it ran in the terminal, before the voice, personality
 > and animated face were merged in. It is kept so the original is always recoverable.
 
-## Status — 2026-12-26
+## Status — 2026-12-27
 
 **He runs.** Press to talk, capture, transcription, routing across eleven destinations, voice, and
 the floating face all work end to end on Windows 11. Two processes: `main.py --voice` and
 `hud/float.py`, started together by `config/start_oddball.bat`.
 
-**Verification:** 46 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
+**Verification:** 47 Python harnesses under `tools/verify_*.py` plus two in Node, about 13,400
 checks, all passing.
 
 **What works well.** The free tier answers most short questions with no API call at all. The
@@ -67,11 +68,17 @@ D59 in [`docs/DECISIONS.md`](docs/DECISIONS.md).
    The directory is dotted because `knowledge_vault.notes()` skips dot-directories, which is what
    keeps an archived transcript from being read back out of the vault as if it were a note.
 
-5. **The free tiers are counted in REQUESTS, not tokens.** Gemini gives 20 per model name per
+5. **Claude answers, and he uses your Claude plan.** `engine/claude_brain.py` goes through the
+   Claude Agent SDK, signed in as Claude Code is on this PC, so he and Claude Code share one usage
+   limit. When it runs out he uses Gemini until it resets. Claude can only *ask* for a tool; the
+   agents still decide, and the three gates below are unchanged. `ODDBALL_BRAIN=gemini` in `.env`
+   turns Claude off. If you downloaded this repo, use your own `ANTHROPIC_API_KEY`.
+
+6. **The free tiers are counted in REQUESTS, not tokens.** Gemini gives 20 per model name per
    day. Anything that turns one question into two calls halves your day, which is why the router
    is bypassed wherever an answer can be computed locally.
 
-6. **Three routes always ask before acting** — `OS` (PowerShell commands, and opening an
+7. **Three routes always ask before acting** — `OS` (PowerShell commands, and opening an
    application), `WEB` (search) and `SCREEN` (screenshots). Nothing runs without a clear yes;
    silence, a mumble and a refusal all decline. See **The three security gates**.
 
@@ -165,7 +172,8 @@ what is spoken and what is shown are the same thing. Launched apps are handed to
 `os.startfile`, so they are not children of the assistant and survive a restart of it.
 
 **The screenshot gate is the one you may want to switch off**, and it is the only one that says
-so. A frame of your desktop goes to Gemini, and your desktop may have a terminal with a key in
+so. A frame of your desktop goes to Claude or Gemini (the question says
+which, and it goes nowhere else), and your desktop may have a terminal with a key in
 the scrollback — so the default is to ask. But you are the one who asked to be looked at, so
 `ODDBALL_SCREEN_CONFIRM=0` makes it instant and `ODDBALL_SCREEN=0` turns the route off entirely.
 Frames are kept in `data/screen/` (gitignored) so you can open the exact image that was sent
@@ -405,7 +413,7 @@ powershell -ExecutionPolicy Bypass -File tools\install_autostart.ps1 status
 That puts a shortcut in `shell:startup` pointing at `config/start_oddball.vbs`, which runs
 `config/start_oddball.bat` with no console window. `remove` takes it back out.
 
-**To check everything still works** — 46 Python harnesses, no API key required (the two in Node are
+**To check everything still works** — 47 Python harnesses, no API key required (the two in Node are
 `tools/verify-*.mjs`):
 
 ```powershell
