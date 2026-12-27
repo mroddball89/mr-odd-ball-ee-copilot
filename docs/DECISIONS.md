@@ -3765,5 +3765,11 @@ the plan's limit he leaves Claude alone until it resets, and never carries on in
 The screenshot is the exception: LB approves sending it to a named company, so it goes there or
 nowhere.
 
+**No window.** He runs under `pythonw`, which has no console, so at first Windows opened a terminal
+for every Claude session. Two questions opened 10 new windows. Closing one also killed that session,
+and Gemini answered the next question. Claude and approved PowerShell commands now start with
+`CREATE_NO_WINDOW`: the same two questions open none. Data:
+`media/data/2026-12-27-claude-windows.csv`. Method: `media/scripts/measure_claude_windows.py`.
+
 **The cost** is about 210 MB of memory for two Claude sessions kept ready, which saves over a second
 per answer.

@@ -244,5 +244,40 @@ check(raised and not asked_gemini, "if Claude fails, the picture is not sent to 
 check(FakeClient.prompts[-1][1]["source"] == {"type": "base64", "media_type": "image/png",
                                               "data": "cGljdHVyZQ=="}, "the picture is intact")
 
+print("\n8. no window opens on the desktop")
+import subprocess                                                          # noqa: E402
+
+real_exec, flags_seen = asyncio.ProactorEventLoop.subprocess_exec, []
+
+
+async def record(self, *args, **kwargs):
+    flags_seen.append(kwargs.get("creationflags", 0))
+    return await real_exec(self, *args, **kwargs)
+
+
+async def start_one():
+    import anyio
+    process = await anyio.open_process([sys.executable, "-c", "print('ran')"])   # as the SDK does
+    said_back = await process.stdout.receive()
+    await process.wait()
+    return said_back
+
+
+asyncio.ProactorEventLoop.subprocess_exec = record
+output = asyncio.run_coroutine_threadsafe(start_one(), claude_brain._background_loop()).result(15)
+asyncio.ProactorEventLoop.subprocess_exec = real_exec
+check(flags_seen and all(f & subprocess.CREATE_NO_WINDOW for f in flags_seen),
+      "Claude is started without one")
+check(b"ran" in output, "and the program still runs and answers")
+
+from tools import os_controller                                            # noqa: E402
+
+real_run, run_flags = subprocess.run, []
+subprocess.run = lambda *a, **kw: run_flags.append(kw.get("creationflags", 0)) or real_run(*a, **kw)
+outcome = os_controller.run_command("Write-Output hello")
+subprocess.run = real_run
+check(run_flags == [subprocess.CREATE_NO_WINDOW] and outcome.ok and "hello" in outcome.detail,
+      "nor for a PowerShell command LB approved, which still returns its output")
+
 print(f"\n{counts.passed}/{counts.total} checks passed")
 raise SystemExit(1 if counts.failed else 0)

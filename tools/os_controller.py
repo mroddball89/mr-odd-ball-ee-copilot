@@ -616,6 +616,7 @@ def run_command(command: str) -> Outcome:
             errors="replace",
             capture_output=True,
             timeout=TIMEOUT_S,
+            creationflags=subprocess.CREATE_NO_WINDOW,   # or a window flashes up under pythonw
         )
         if result.returncode == 0:
             return Outcome(ok=True, kind="output", detail=result.stdout)

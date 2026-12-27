@@ -26,6 +26,7 @@ import importlib.util
 import logging
 import os
 import re
+import subprocess
 import tempfile
 import threading
 import time
@@ -208,12 +209,24 @@ async def _ask(tools: tuple, content, timeout: float):
             _spares.pop(next(iter(_spares)))[0].close()
 
 
+class _WindowlessLoop(asyncio.ProactorEventLoop):
+    """Starts programs without a console window.
+
+    He runs under pythonw, which has no console, so Windows opened one for every Claude session.
+    Closing it killed the session. The SDK has no setting for this.
+    """
+
+    async def subprocess_exec(self, *args, **kwargs):
+        flags = kwargs.pop("creationflags", 0) | subprocess.CREATE_NO_WINDOW
+        return await super().subprocess_exec(*args, creationflags=flags, **kwargs)
+
+
 def _background_loop() -> asyncio.AbstractEventLoop:
     """The event loop the sessions live on. The rest of the engine is ordinary threads."""
     global _loop
     with _lock:
         if _loop is None:
-            _loop = asyncio.new_event_loop()
+            _loop = _WindowlessLoop()
             threading.Thread(target=_loop.run_forever, name="claude", daemon=True).start()
             atexit.register(_close_spares)
         return _loop
