@@ -125,7 +125,7 @@ class AnswersThenHangs(Answers):
 
 def _stub_builder(primary, fallback):
     """Replace `build_persona_llm` so `force_fallback` decides which stub is handed out."""
-    def _build(temperature: float = 0.8, force_fallback: bool = False):
+    def _build(temperature: float = 0.8, force_fallback: bool = False, study: bool = False):
         BUILT.append({"temperature": temperature, "force_fallback": force_fallback})
         return fallback if force_fallback else primary
     return _build

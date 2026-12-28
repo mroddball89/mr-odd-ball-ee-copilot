@@ -123,7 +123,7 @@ object.__setattr__(execute_terminal_command, "func", lambda **kw: ran.append(kw)
 captured = []
 real_factory = sdk.create_sdk_mcp_server
 sdk.create_sdk_mcp_server = lambda name, tools: captured.extend(tools) or {"type": "sdk"}
-claude_brain._options((execute_terminal_command,))
+claude_brain._options("m", (execute_terminal_command,))
 import asyncio                                                             # noqa: E402
 
 asyncio.run(captured[0].handler({"command": "del everything"}))
@@ -165,7 +165,7 @@ class Gemini:
         return "gemini"
 
 
-really_available, claude_brain.available = claude_brain.available, lambda: True
+really_pick, claude_brain.pick = claude_brain.pick, lambda model=None: model or claude_brain.CLAUDE_MODEL
 real_backup, models._build_gemini_agent_llm = models._build_gemini_agent_llm, lambda _t: Gemini()
 FakeClient.script = [OSError("gone")]
 check(models.build_agent_llm().invoke("hi") == "gemini", "for a plain call")
@@ -179,7 +179,7 @@ check(not isinstance(models.build_persona_llm(force_fallback=True), claude_brain
 models._build_gemini_agent_llm = real_backup
 
 print("\n5. when he is used at all")
-claude_brain.available = really_available
+claude_brain.pick = really_pick
 claude_brain._CREDENTIALS = Path(__file__)                                 # a file that exists
 check(not claude_brain.available(), "never by accident from a harness")
 os.environ["ODDBALL_BRAIN"] = "claude"
@@ -198,7 +198,7 @@ FakeClient.script = [RateLimitEvent(RateLimitInfo("rejected", resets_at=int(time
 check("limit" in failure(claude_brain.ClaudeLLM(5)),
       "at the plan's limit he stops, even if paid extra usage is on")
 check(not claude_brain.available(), "and is left alone")
-claude_brain._limited_until = time.time() - 1
+claude_brain._limited_until = dict.fromkeys(claude_brain._limited_until, time.time() - 1)
 check(claude_brain.available(), "until it resets")
 
 print("\n6. sessions kept ready")
@@ -221,7 +221,7 @@ from agents import screen_agent                                            # noq
 pending = screen_agent.propose_screen_look("what is this?").pending
 check("Claude" in pending.shown and pending.tool_args["send_to"] == "Claude",
       "the question names Claude when it is Claude")
-claude_brain._limited_until = time.time() + 900
+claude_brain._pause(claude_brain.CLAUDE_MODEL, time.time() + 900)
 pending_g = screen_agent.propose_screen_look("what is this?").pending
 check("Gemini" in pending_g.shown and pending_g.tool_args["send_to"] == "Gemini",
       "and Gemini when it is Gemini")
@@ -244,7 +244,48 @@ check(raised and not asked_gemini, "if Claude fails, the picture is not sent to 
 check(FakeClient.prompts[-1][1]["source"] == {"type": "base64", "media_type": "image/png",
                                               "data": "cGljdHVyZQ=="}, "the picture is intact")
 
-print("\n8. no window opens on the desktop")
+print("\n8. Sonnet for chat, Opus for study")
+from agents import persona_agent                                           # noqa: E402
+from orchestrator.study_topic import is_study                              # noqa: E402
+
+OPUS, SONNET = "claude-opus-5-6", "claude-sonnet-5-6"
+claude_brain.CLAUDE_MODEL, claude_brain.CHAT_MODEL = OPUS, SONNET
+claude_brain._limited_until.clear()
+
+
+def used(ask) -> str:
+    """The model that answered `ask`, read off the session started afterwards for the next one."""
+    ask()
+    time.sleep(0.1)
+    return FakeClient.opened[-1].model
+
+
+FakeClient.script = [said(TextBlock("Sure.")), done()]
+check(used(lambda: persona_agent.run_persona_agent("tell me a joke")) == SONNET, "a joke: Sonnet")
+check(used(lambda: persona_agent.run_persona_agent(
+    "why do op amps need a decoupling capacitor?")) == OPUS,
+    "a circuit question the router called chat: Opus")
+check(used(lambda: models.build_agent_llm().invoke("hi")) == OPUS, "every other agent: Opus")
+
+STUDY = ("Why do op-amps clip?", "help with my English essay", "what did the professor say",
+         "explain derivatives", "how do I read a resistor", "is my MOSFET dead", "quiz me for the exam")
+CHAT = ("how are you today", "what's the current score", "tell me a story", "good morning",
+        "what should I eat", "who won the game", "I have a load of washing", "you're funny")
+missed = [q for q in STUDY if not is_study(q)] + [q for q in CHAT if is_study(q)]
+check(not missed, "study and chat are told apart", ", ".join(missed))
+
+claude_brain._pause(OPUS, time.time() + 900, "seven_day_opus")
+check(claude_brain.pick() == SONNET, "Opus's own weekly limit: Sonnet does the agents' work")
+claude_brain._limited_until.clear()
+claude_brain._pause(SONNET, time.time() + 900, "seven_day_sonnet")
+check(claude_brain.pick(SONNET) == OPUS and claude_brain.pick() == OPUS,
+      "Sonnet's own weekly limit: Opus does the chat")
+claude_brain._limited_until.clear()
+claude_brain._pause(SONNET, time.time() + 900, "five_hour")
+check(not claude_brain.available(), "the shared limit: neither, so the backup models answer")
+claude_brain._limited_until.clear()
+
+print("\n9. no window opens on the desktop")
 import subprocess                                                          # noqa: E402
 
 real_exec, flags_seen = asyncio.ProactorEventLoop.subprocess_exec, []

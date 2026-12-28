@@ -160,7 +160,7 @@ def _ask_vision(question: str, shot: Capture, send_to: str = "Gemini") -> str:
     from tools.memory_manager import format_memory_for_llm
 
     if send_to == "Claude":
-        llm = claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S)
+        llm = claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S, model=claude_brain.pick())
     else:
         llm = ChatGoogleGenerativeAI(model=VISION_MODEL, temperature=0.2,
                                      max_retries=LLM_MAX_RETRIES,

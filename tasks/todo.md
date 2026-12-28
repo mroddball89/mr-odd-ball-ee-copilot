@@ -13,7 +13,7 @@ decisions is in [docs/DECISIONS.md](../docs/DECISIONS.md).
 |  | [Needs LB](#needs-lb) | 4 |  |
 |  | [Bugs and gaps](#bugs-and-gaps) | 4 |  |
 |  | [Measure](#measure) | 4 |  |
-|  | [Sidekick, like Claude Duet](#sidekick-like-claude-duet) | 3 | 1 |
+|  | [Sidekick, like Claude Duet](#sidekick-like-claude-duet) | 3 | 2 |
 |  | [Ideas](#ideas) | 4 |  |
 | OK | [Clean-up, December 2026](#clean-up-december-2026) |  | 5 |
 
@@ -27,7 +27,7 @@ decisions is in [docs/DECISIONS.md](../docs/DECISIONS.md).
       plaintext on disk.
 - [ ] Reset the Canvas calendar link and save the new one in `.env`. On 2026-12-26 the file still
       held the old link, which was public on GitHub for a time, and that link still worked.
-- [ ] Restart him, so the running copy picks up D60, D61 and D62.
+- [ ] Restart him, so the running copy picks up D63 and the fix for the pop-up windows.
 - [ ] Delete `vault/etc/pwned.md` and `vault/notes/scratch.md`, test leftovers from 2026-08-21.
 
 # Bugs and gaps
@@ -49,6 +49,7 @@ decisions is in [docs/DECISIONS.md](../docs/DECISIONS.md).
 # Sidekick, like Claude Duet
 
 - [x] Claude as the engine, on LB's Pro plan (D62)
+- [x] Sonnet for casual chat, Opus for schoolwork and circuits (D63)
 - [ ] Morning brief: sync Canvas by himself, then say what is due and what to start on
 - [ ] Speak up first: deadline nudges, with quiet hours and a daily limit
 - [ ] Background jobs: "make me a study guide for chapter 4", and he says when it is done

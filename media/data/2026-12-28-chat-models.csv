@@ -1,0 +1,9 @@
+model,effort,question,seconds
+claude-sonnet-5-6,low,How is your day going?,2.73
+claude-sonnet-5-6,low,Tell me a joke.,1.80
+claude-sonnet-5-6,low,What should I have for breakfast?,1.86
+claude-sonnet-5-6,low,Any advice for staying calm?,2.11
+claude-opus-5-6,low,How is your day going?,1.77
+claude-opus-5-6,low,Tell me a joke.,1.81
+claude-opus-5-6,low,What should I have for breakfast?,1.83
+claude-opus-5-6,low,Any advice for staying calm?,2.16

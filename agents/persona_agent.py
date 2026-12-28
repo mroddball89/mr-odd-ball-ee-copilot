@@ -35,6 +35,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 from engine.models import CLOUD_TIMEOUT_S, build_persona_llm
 from engine.llm_text import extract_text_content
+from orchestrator.study_topic import is_study
 from tools.file_manager import (FILE_INSTRUCTION, FILE_TOOLS, file_followup_prompt,
                                 run_file_calls)
 from tools.knowledge_vault import (VAULT_INSTRUCTION, VAULT_TOOLS, followup_prompt,
@@ -150,7 +151,7 @@ and mention that you were unsure.
 )
 
 
-def _first_pass(prompt: str, tools: list):
+def _first_pass(prompt: str, tools: list, study: bool = False):
     """The opening call, retried once on Gemini if the configured provider does not answer.
 
     Returns `(response, llm)` — the llm that actually answered, so any follow-up phrasing goes
@@ -177,7 +178,7 @@ def _first_pass(prompt: str, tools: list):
     would cost a wasted round trip on every later turn of the day.
     """
     if not _latched():
-        llm = build_persona_llm(temperature=0.8)
+        llm = build_persona_llm(temperature=0.8, study=study)
         try:
             response = llm.bind_tools(tools).invoke(prompt)
         except Exception as exc:                                          # noqa: BLE001
@@ -255,7 +256,7 @@ def run_persona_agent(query: str) -> str:
     # upload announced in the middle of a board question is still filed rather than lost.
     #
     # Same bounded two-step as the firmware agent: tools on the first pass, off on the second.
-    response, llm = _first_pass(prompt, VAULT_TOOLS + FILE_TOOLS)
+    response, llm = _first_pass(prompt, VAULT_TOOLS + FILE_TOOLS, study=is_study(query))
     calls = getattr(response, "tool_calls", None)
 
     vault_results = run_vault_calls(calls)

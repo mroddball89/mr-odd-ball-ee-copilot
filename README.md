@@ -70,7 +70,8 @@ D59 in [`docs/DECISIONS.md`](docs/DECISIONS.md).
 
 5. **Claude answers, and he uses your Claude plan.** `engine/claude_brain.py` goes through the
    Claude Agent SDK, signed in as Claude Code is on this PC, so he and Claude Code share one usage
-   limit. When it runs out he uses Gemini until it resets. Claude can only *ask* for a tool; the
+   limit. When it runs out he uses Gemini until it resets. Opus answers everything except casual
+   chat, which goes to Sonnet. Claude can only *ask* for a tool; the
    agents still decide, and the three gates below are unchanged. `ODDBALL_BRAIN=gemini` in `.env`
    turns Claude off. If you downloaded this repo, use your own `ANTHROPIC_API_KEY`.
 

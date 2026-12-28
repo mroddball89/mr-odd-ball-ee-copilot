@@ -463,10 +463,11 @@ def build_agent_llm(temperature: float = 0.1):
     it. Any failure of Claude's falls back, not only a busy server: its tools never run, so no
     failure can leave something half done.
     """
-    if claude_brain.available():
-        return _FallbackLLM(claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S),
+    model = claude_brain.pick()
+    if model:
+        return _FallbackLLM(claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S, model=model),
                             lambda: _build_gemini_agent_llm(temperature), AGENT_MODEL,
-                            claude_brain.CLAUDE_MODEL, lambda _exc: True)
+                            model, lambda _exc: True)
     return _build_gemini_agent_llm(temperature)
 
 
@@ -525,7 +526,8 @@ def persona_provider() -> str:
     return "google"
 
 
-def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False):
+def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False,
+                      study: bool = False):
     """The chat model for the PERSONA and GENERAL routes.
 
     Args:
@@ -541,6 +543,8 @@ def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False):
             model again, and that is deliberate rather than a gap: at that point the call has
             degraded to "retry once", which is exactly right for the 503 UNAVAILABLE and 499
             CANCELLED that `gemini-3.5-flash` also produced in that log.
+        study: the question is about school or electronics, so Claude answers with the main
+            model and not the chat one (D63). The other providers have one model either way.
 
     Returns a LangChain chat model with `bind_tools` support either way, so
     `agents/persona_agent.py` does not care which provider answered.
@@ -566,7 +570,8 @@ def build_persona_llm(temperature: float = 0.8, force_fallback: bool = False):
     provider = "google" if force_fallback else persona_provider()
 
     if provider == "claude":
-        return claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S)
+        return claude_brain.ClaudeLLM(CLOUD_TIMEOUT_S, model=claude_brain.pick(
+            claude_brain.CLAUDE_MODEL if study else claude_brain.CHAT_MODEL))
 
     if provider == "local":
         from langchain_openai import ChatOpenAI                       # noqa: PLC0415

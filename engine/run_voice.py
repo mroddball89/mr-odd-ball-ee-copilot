@@ -186,7 +186,8 @@ def _build_engine(quiz_cfg: dict) -> Engine:
         router_name = models.ROUTER_MODEL
     LOG.info("engine up: router=%s agents=%s persona=%s",
              router_name, models.AGENT_MODEL, models.PERSONA_MODEL)
-    LOG.info("brain: %s", f"{claude_brain.CLAUDE_MODEL}, with the models above as backup"
+    LOG.info("brain: %s", f"{claude_brain.CLAUDE_MODEL}, {claude_brain.CHAT_MODEL} for chat, "
+             "with the models above as backup"
              if claude_brain.available() else "the models above (Claude is off or not signed in)")
     return engine
 

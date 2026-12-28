@@ -4,7 +4,7 @@ Module:  claude_brain.py
 Purpose: Claude as the model behind the agents, through the Claude Agent SDK.
 Author:  LB
 Date:    2026-12-27
-Refs:    docs/DECISIONS.md D62; https://code.claude.com/docs/en/agent-sdk/overview
+Refs:    docs/DECISIONS.md D62, D63; https://code.claude.com/docs/en/agent-sdk/overview
 
 `ClaudeLLM` has the two methods the agents use on a LangChain chat model, `bind_tools` and
 `invoke`, so no agent knows which service answered.
@@ -35,9 +35,12 @@ from pathlib import Path
 LOG = logging.getLogger("oddball.claude")
 logging.getLogger("claude_agent_sdk").setLevel(logging.WARNING)   # a line per session otherwise
 
-__all__ = ["ClaudeLLM", "ClaudeError", "available", "CLAUDE_MODEL"]
+__all__ = ["ClaudeLLM", "ClaudeError", "available", "pick", "CLAUDE_MODEL", "CHAT_MODEL"]
 
+# Schoolwork, circuits and everything with an agent of its own.
 CLAUDE_MODEL = os.environ.get("ODDBALL_CLAUDE_MODEL", "claude-opus-5-6")
+# Casual chat, which does not need the big model and uses less of the plan on this one.
+CHAT_MODEL = os.environ.get("ODDBALL_CLAUDE_CHAT_MODEL", "claude-sonnet-5-6")
 # How hard he thinks: low, medium, high, xhigh, max. Low, because somebody is waiting to hear it.
 CLAUDE_EFFORT = os.environ.get("ODDBALL_CLAUDE_EFFORT", "low")
 
@@ -55,8 +58,8 @@ _LIMIT_PAUSE_S = 60 * 60
 
 _lock = threading.Lock()
 _loop: "asyncio.AbstractEventLoop | None" = None
-_spares: "dict[tuple, tuple]" = {}     # tool names -> (session, started at)
-_limited_until = 0.0                   # wall clock, because the reset time is one
+_spares: "dict[tuple, tuple]" = {}     # (model, tool names) -> (session, started at)
+_limited_until: "dict[str, float]" = {}   # model -> wall clock, because the reset time is one
 
 
 class ClaudeError(RuntimeError):
@@ -64,7 +67,13 @@ class ClaudeError(RuntimeError):
 
 
 def available() -> bool:
-    """Should this turn go to Claude? False means use the models in `engine/models.py`.
+    """Should this turn go to Claude? False means use the models in `engine/models.py`."""
+    return pick() is not None
+
+
+def pick(preferred: "str | None" = None) -> "str | None":
+    """The Claude model to use: `preferred` (the main one if not given), or the other one while
+    `preferred` is at its limit. None when Claude is not to be used at all.
 
     `ODDBALL_BRAIN=gemini` in `.env` turns Claude off. Harnesses never reach it by accident.
     """
@@ -72,23 +81,32 @@ def available() -> bool:
 
     choice = os.environ.get("ODDBALL_BRAIN", "").strip().lower()
     if choice not in ("", "claude") or (not choice and running_under_harness()):
-        return False
-    if time.time() < _limited_until:
-        return False
+        return None
     signed_in = (_CREDENTIALS.exists() or os.environ.get("ANTHROPIC_API_KEY")
                  or os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"))
-    return bool(signed_in) and importlib.util.find_spec("claude_agent_sdk") is not None
+    if not signed_in or importlib.util.find_spec("claude_agent_sdk") is None:
+        return None
+    for model in (preferred or CLAUDE_MODEL, CLAUDE_MODEL, CHAT_MODEL):
+        if time.time() >= _limited_until.get(model, 0.0):
+            return model
+    return None
 
 
-def _pause(resets_at: "float | None") -> None:
-    """The plan's limit is used up: stop asking until it resets."""
-    global _limited_until
-    _limited_until = max(time.time() + 60, resets_at or time.time() + _LIMIT_PAUSE_S)
-    LOG.warning("Claude plan limit reached; using the backup models until %s",
-                time.strftime("%H:%M", time.localtime(_limited_until)))
+def _pause(model: str, resets_at: "float | None", kind: "str | None" = None) -> None:
+    """A plan limit is used up: stop asking until it resets.
+
+    Opus and Sonnet can each have a weekly limit of their own. Any other limit covers both.
+    """
+    until = max(time.time() + 60, resets_at or time.time() + _LIMIT_PAUSE_S)
+    models = (model,) if kind in ("seven_day_opus", "seven_day_sonnet") else (
+        model, CLAUDE_MODEL, CHAT_MODEL)
+    _limited_until.update(dict.fromkeys(models, until))
+    LOG.warning("Claude plan limit reached (%s); not using %s until %s", kind or "unknown",
+                " or ".join(sorted(set(models))),
+                time.strftime("%a %H:%M", time.localtime(until)))
 
 
-def _options(tools: tuple):
+def _options(model: str, tools: tuple):
     """Session settings: LB's Claude Code settings, files and tools are all kept out."""
     from claude_agent_sdk import (ClaudeAgentOptions, SdkMcpTool,      # noqa: PLC0415
                                   create_sdk_mcp_server)
@@ -101,7 +119,7 @@ def _options(tools: tuple):
     stand_ins = [SdkMcpTool(name=s["name"], description=s.get("description", ""),
                             input_schema=s["parameters"], handler=stand_in) for s in specs]
     return ClaudeAgentOptions(
-        model=CLAUDE_MODEL, effort=CLAUDE_EFFORT, system_prompt=_SYSTEM,
+        model=model, effort=CLAUDE_EFFORT, system_prompt=_SYSTEM,
         tools=[], skills=[], setting_sources=[], strict_mcp_config=True,
         mcp_servers=({_SERVER: create_sdk_mcp_server(_SERVER, tools=stand_ins)}
                      if stand_ins else {}),
@@ -115,7 +133,7 @@ def _options(tools: tuple):
         extra_args={"no-session-persistence": None})
 
 
-async def _read_reply(client) -> "tuple[str, list[dict]]":
+async def _read_reply(client, model: str) -> "tuple[str, list[dict]]":
     """Collect one answer as (text, tool calls). Raises ClaudeError when there is neither."""
     from claude_agent_sdk import (AssistantMessage, RateLimitEvent,    # noqa: PLC0415
                                   ResultMessage, TextBlock, ToolUseBlock)
@@ -127,7 +145,7 @@ async def _read_reply(client) -> "tuple[str, list[dict]]":
                 info = message.rate_limit_info
                 if info.status == "rejected":
                     # Stop even if the account would carry on as paid extra usage.
-                    _pause(info.resets_at)
+                    _pause(model, info.resets_at, info.rate_limit_type)
                     raise ClaudeError("the Claude plan limit is used up")
             elif isinstance(message, AssistantMessage):
                 for block in message.content:
@@ -138,7 +156,7 @@ async def _read_reply(client) -> "tuple[str, list[dict]]":
                                       "args": dict(block.input), "id": block.id})
             elif isinstance(message, ResultMessage):
                 if message.api_error_status == 429:
-                    _pause(None)
+                    _pause(model, None)
                 if message.is_error or message.stop_reason == "refusal":
                     problem = f"{message.subtype} {message.stop_reason} {message.result or ''}"
     except ClaudeError:
@@ -161,23 +179,23 @@ class _Session:
     Connecting, asking and closing happen in a single task because the SDK requires it.
     """
 
-    def __init__(self, tools: tuple) -> None:
+    def __init__(self, model: str, tools: tuple) -> None:
         self._prompt = asyncio.get_running_loop().create_future()
-        self._task = asyncio.create_task(self._run(tools))
+        self._task = asyncio.create_task(self._run(model, tools))
         # An unused session that fails must not print "exception was never retrieved".
         self._task.add_done_callback(lambda t: t.cancelled() or t.exception())
 
-    async def _run(self, tools: tuple):
+    async def _run(self, model: str, tools: tuple):
         from claude_agent_sdk import ClaudeSDKClient                   # noqa: PLC0415
 
-        async with ClaudeSDKClient(_options(tools)) as client:
+        async with ClaudeSDKClient(_options(model, tools)) as client:
             content = await self._prompt
 
             async def one_message():
                 yield {"type": "user", "message": {"role": "user", "content": content}}
 
             await client.query(one_message())
-            return await _read_reply(client)
+            return await _read_reply(client, model)
 
     async def ask(self, content):
         self._prompt.set_result(content)
@@ -190,21 +208,21 @@ class _Session:
         self._task.cancel()
 
 
-async def _ask(tools: tuple, content, timeout: float):
+async def _ask(model: str, tools: tuple, content, timeout: float):
     """Answer on a waiting session if there is one, then start the next one."""
-    key = tuple(t.name for t in tools)
+    key = (model, tuple(t.name for t in tools))
     session, started = _spares.pop(key, (None, 0.0))
     if session and (not session.usable() or time.monotonic() - started > _SPARE_LIFE_S):
         session.close()
         session = None
-    session = session or _Session(tools)
+    session = session or _Session(model, tools)
     try:
         return await asyncio.wait_for(session.ask(content), timeout)
     except asyncio.TimeoutError:
         raise ClaudeError(f"Claude did not answer within {timeout:g} seconds") from None
     finally:
         session.close()
-        _spares[key] = (_Session(tools), time.monotonic())
+        _spares[key] = (_Session(model, tools), time.monotonic())
         while len(_spares) > _MAX_SPARES:
             _spares.pop(next(iter(_spares)))[0].close()
 
@@ -269,13 +287,14 @@ def _to_blocks(prompt) -> "list[dict]":
 class ClaudeLLM:
     """Claude, shaped like the LangChain chat models the agents already use."""
 
-    def __init__(self, timeout: float, tools: tuple = ()) -> None:
+    def __init__(self, timeout: float, tools: tuple = (), model: "str | None" = None) -> None:
         self._timeout = timeout
+        self._model = model or CLAUDE_MODEL
         self._tools = tools
 
     def bind_tools(self, tools, **_kwargs) -> "ClaudeLLM":
         """The same model, able to ask for `tools`. It can only ask."""
-        return ClaudeLLM(self._timeout, tuple(tools))
+        return ClaudeLLM(self._timeout, tuple(tools), self._model)
 
     def invoke(self, prompt):
         """Ask once. Returns an AIMessage with `.content` and `.tool_calls`.
@@ -288,11 +307,11 @@ class ClaudeLLM:
         started = time.monotonic()
         try:
             text, calls = asyncio.run_coroutine_threadsafe(
-                _ask(self._tools, _to_blocks(prompt), self._timeout), _background_loop()).result()
+                _ask(self._model, self._tools, _to_blocks(prompt), self._timeout), _background_loop()).result()
         except ClaudeError:
             raise
         except Exception as exc:                                       # noqa: BLE001
             raise ClaudeError(f"{type(exc).__name__}: {exc}") from exc
-        LOG.info("%s answered in %.2fs%s", CLAUDE_MODEL, time.monotonic() - started,
+        LOG.info("%s answered in %.2fs%s", self._model, time.monotonic() - started,
                  f", asking for {', '.join(c['name'] for c in calls)}" if calls else "")
         return AIMessage(content=text, tool_calls=calls)

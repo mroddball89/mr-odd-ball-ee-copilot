@@ -3773,3 +3773,24 @@ and Gemini answered the next question. Claude and approved PowerShell commands n
 
 **The cost** is about 210 MB of memory for two Claude sessions kept ready, which saves over a second
 per answer.
+
+---
+
+## D63 — Sonnet for chat, Opus for study
+
+**2026-12-28.** LB asked for this. Every agent with a subject (academic, hardware, firmware, math,
+quiz, web, Windows) uses Opus. The chat agent uses Sonnet, unless the question names something from
+school or electronics.
+
+**Why the chat agent has to look.** Questions the router cannot place land there too. On 2026-12-27
+"why do op amps need a decoupling capacitor?" did. `orchestrator/study_topic.py` looks for a word
+from the electronics glossary or a short list of school words. It reads only the question itself, so
+a bare "why?" after a circuit answer goes to Sonnet, which still sees the conversation.
+
+**It saves plan, not time.** Four casual questions, one run each: Sonnet 1.8 to 2.7 s, Opus 1.8 to
+2.2 s. Data: `media/data/2026-12-28-chat-models.csv`. Method:
+`media/scripts/measure_chat_models.py`. How much plan it saves has not been measured.
+
+**Limits.** A Claude plan can have separate weekly limits for Opus and Sonnet. When only one is used
+up, the other does its work. When the shared limit is used up, Gemini and the older models answer,
+as in D62.
